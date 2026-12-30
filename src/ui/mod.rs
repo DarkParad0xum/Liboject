@@ -1,7 +1,7 @@
 //! Oberfläche aus Frameject (`vendor/frameject`).
 //!
 //! Bildschirmfoto mit Beispieldaten, ohne Netz: `--screenshot <png> [--dialog <name>] [--stand <name>] [--umfang reduziert|minimal]
-//! [--pin writer]
+//! [--windows en-US] [--pin writer]
 //! [--set "modus=Dark;theme=nord;schrift=Segoe UI;verlauf=nein;sprache=en-US"]`. Namen: `App::open` und `Model::demo`.
 
 mod app;
@@ -53,7 +53,11 @@ pub fn run() -> i32 {
         settings.set(name, value);
     }
     // Fotos sollen auf jedem Rechner gleich aussehen
-    let windows = if shot.is_some() { "de-DE".into() } else { language::windows() };
+    let windows = match arg("--windows") {
+        _ if shot.is_none() => language::windows(),
+        w if w.is_empty() => "de-DE".into(),
+        w => w,
+    };
     frameject::i18n::set_lang(language::ui_language(settings.language, &windows));
     if std::env::args().any(|a| a == "--pin") {
         return integrate::run_pin(&arg("--pin"), &root, settings, shot);
@@ -77,9 +81,10 @@ pub fn run() -> i32 {
         let wake = ctx.clone();
         let mut model = model::Model::new(&root, windows, move || wake.request_repaint());
         if demo {
+            let own = if arg("--windows").starts_with("en") { "en-US" } else { "de" };
             match arg("--umfang").as_str() {
-                "reduziert" => model.wish.dropped = Dropped::preset(Preset::Reduced, "de"),
-                "minimal" => model.wish.dropped = Dropped::preset(Preset::Minimal, "de"),
+                "reduziert" => model.wish.dropped = Dropped::preset(Preset::Reduced, own),
+                "minimal" => model.wish.dropped = Dropped::preset(Preset::Minimal, own),
                 _ => {}
             }
             model.demo(&arg("--stand"));

@@ -13,14 +13,26 @@ USB-Stick mitnehmen.
 - **Direkt vom Hersteller:** Das Paket kommt von The Document Foundation und wird nur mit passender SHA-256-Prüfsumme verwendet.
 - **Sicher ersetzt:** Jede neue Fassung startet einmal zur Probe, bevor sie die alte ersetzt. Klappt das nicht, bleibt die alte.
 - **Das Profil gehört dir:** Liboject schreibt nie hinein. Einstellungen, Wörterbücher und Vorlagen überstehen jedes Update.
+- **Auf Wunsch auch Vorabversionen:** immer die neueste Version, bei einem Zweig bleiben oder auch Release Candidates.
+- **Deutsch und Englisch** in der Oberfläche, helle und dunkle Themes. LibreOffice selbst in jeder Sprache, die es dafür gibt.
 - **Kein Beiwerk:** kein Dienst, keine Hintergrundaufgabe, keine Laufzeit vorab.
+
+| | |
+| --- | --- |
+| ![Fenster Umfang](docs/screenshots/de/umfang.png) | ![Voreinstellungen](docs/screenshots/de/voreinstellungen.png) |
+| Auswählen, was installiert wird, mit der Größe jedes Teils | Voreinstellungen, LibreOffice selbst geht vor |
+| ![In Windows einbinden](docs/screenshots/de/einbinden.png) | ![Dunkles Theme](docs/screenshots/de/dunkel.png) |
+| Verknüpfungen, Dateitypen und Taskleiste, nur auf Wunsch | Dunkles Theme, hier mit einer Vorabversion |
+
+Die Bilder zeigen Beispieldaten.
 
 ## Loslegen
 
 Nötig sind Windows 10 oder 11 mit 64 Bit und für die vollständige Auswahl etwa 2,7 GB freier Platz. Jedes
 Update braucht kurz noch einmal so viel, weil die neue Fassung neben der alten entsteht.
 
-1. `liboject-<Version>-windows-x64-portable.zip` von der Seite **Releases** laden und entpacken, etwa nach `D:\`. Darin liegt
+1. `liboject-<Version>-windows-x64-portable.zip` von der Seite
+   [Releases](https://github.com/DarkParad0xum/Liboject/releases) laden und entpacken, etwa nach `D:\`. Darin liegt
    der Ordner `Liboject`. Nicht nach `C:\Program Files`, dort fehlt das Schreibrecht.
 2. `Liboject.exe` starten, auf `Installieren` klicken, Umfang wählen und bestätigen. Der Download hat rund 380 MB.
 3. Writer, Calc und die anderen im Fenster starten oder über Verknüpfungen.
@@ -30,8 +42,6 @@ Die exe ist nicht signiert, deshalb warnt Windows beim ersten Start womöglich. 
 **Liboject selbst aktualisieren:** `Liboject.exe` durch die aus dem neuen Paket ersetzen. Alles andere bleibt.
 
 ## Umfang
-
-![Fenster Umfang](docs/screenshots/de/umfang.png)
 
 | Vorgabe | Auf der Platte | Was fehlt |
 | --- | --- | --- |

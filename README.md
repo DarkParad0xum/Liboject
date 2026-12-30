@@ -13,15 +13,27 @@ take it with you on a USB drive.
 - **Straight from the source:** The package comes from The Document Foundation and is only used if its SHA-256 checksum matches.
 - **Safe updates:** Every new version is started once as a test before it replaces the old one. If that fails, the old one stays.
 - **Your profile stays yours:** Liboject never writes into the profile. Settings, dictionaries and templates survive every update.
+- **Preview versions if you like:** the latest version, a branch you stay with, or release candidates too.
+- **English and German** user interface, light and dark themes. LibreOffice itself in every language it offers.
 - **No extras:** no service, no background task, no runtime to install first.
+
+| | |
+| --- | --- |
+| ![Scope window](docs/screenshots/en/scope.png) | ![Default settings](docs/screenshots/en/defaults.png) |
+| Choose what is installed, with the size of each item | Default settings, LibreOffice itself takes precedence |
+| ![Integrate into Windows](docs/screenshots/en/integrate.png) | ![Dark theme](docs/screenshots/en/dark.png) |
+| Shortcuts, file types and taskbar, only if you want | Dark theme, here with a preview version |
+
+The pictures show sample data.
 
 ## Getting started
 
 You need 64-bit Windows 10 or 11 and about 2.7 GB of free space for the complete selection.
 Every update needs that much again for a short time, because the new version is built next to the old one.
 
-1. Download `liboject-<version>-windows-x64-portable.zip` from the **Releases** page and unpack it, for example to `D:\`. It
-   contains the folder `Liboject`. Do not use `C:\Program Files`, write access is missing there.
+1. Download `liboject-<version>-windows-x64-portable.zip` from the
+   [Releases](https://github.com/DarkParad0xum/Liboject/releases) page and unpack it, for example to `D:\`.
+   It contains the folder `Liboject`. Do not use `C:\Program Files`, write access is missing there.
 2. Start `Liboject.exe`, click `Install`, choose the scope and confirm. The download is about 380 MB.
 3. Start Writer, Calc and the others from the window or through shortcuts.
 
@@ -31,13 +43,13 @@ The executable is not signed, so Windows may show a warning on the first start. 
 
 ## Scope
 
-![Scope window](docs/screenshots/en/scope.png)
-
 | Preset | On disk | What is missing |
 | --- | --- | --- |
 | Complete | about 1590 MB | nothing |
-| Reduced | about 750 MB | all languages and dictionaries except yours and English, additional icon sets, tools and extras |
-| Minimal | about 620 MB | also Python, PDF import, tabbed interface, gallery, macros and Java, Base, templates, extensions, rare file formats, Explorer integration, color palettes |
+| Reduced | about 660 MB | all languages and dictionaries except yours and English, additional icon sets, tools and extras |
+| Minimal | about 530 MB | also Python, PDF import, tabbed interface, gallery, macros and Java, Base, templates, extensions, rare file formats, Explorer integration, color palettes |
+
+The sizes are for English. Another language of your own adds its texts and dictionaries, German for example about 90 MB.
 
 You can go on from any preset and change single items. The window explains for each of them what you lose.
 
