@@ -31,7 +31,8 @@ Marke von The Document Foundation. Liboject stammt nicht von The Document Founda
 # Vorbilder
 
 Die Idee stammt von PorLibOfficeUpd von UndertakerBen (MIT-Lizenz, https://github.com/UndertakerBen/PorLibOfficeUpd), die
-Gruppen für ein kleineres LibreOffice von einem Skript aus dem Deskmodder-Forum. Quelltext wurde von beiden nicht übernommen.
+Gruppen für ein kleineres LibreOffice von Holgis Shrink-Skript aus dem Deskmodder-Forum. Quelltext wurde von beiden nicht
+übernommen.
 
 # Rust-Pakete
 

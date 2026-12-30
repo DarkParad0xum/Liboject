@@ -371,7 +371,7 @@ impl App {
             };
             self.about.show(ctx, &mut self.show_about, &facts, |ui| {
                 ui.add_space(8.0);
-                ui.label(t("Nach einer Idee von PorLibOfficeUpd (UndertakerBen) und einem Skript aus dem Deskmodder-Forum.", "Based on an idea from PorLibOfficeUpd (UndertakerBen) and a script from the Deskmodder forum."));
+                ui.label(t("Nach einer Idee von PorLibOfficeUpd (UndertakerBen) und Holgis Shrink-Skript aus dem Deskmodder-Forum.", "Based on an idea from PorLibOfficeUpd (UndertakerBen) and Holgi's shrink script from the Deskmodder forum."));
                 ui.add_space(8.0);
                 ui.label(RichText::new(tf("Ordner: {}", "Folder: {}", &[&root])).color(theme::current(ui.ctx()).text_weak));
             });

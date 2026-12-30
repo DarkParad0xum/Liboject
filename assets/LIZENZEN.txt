@@ -31,7 +31,7 @@ trademark of The Document Foundation. Liboject is not made or endorsed by The Do
 # Predecessors
 
 The idea comes from PorLibOfficeUpd by UndertakerBen (MIT License, https://github.com/UndertakerBen/PorLibOfficeUpd), the
-groups for a smaller LibreOffice from a script in the Deskmodder forum. No code was taken from either.
+groups for a smaller LibreOffice from Holgi's shrink script in the Deskmodder forum. No code was taken from either.
 
 # Rust packages
 

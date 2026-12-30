@@ -127,4 +127,4 @@ Liboject is released under the [MIT License](LICENSE), as is the copy of Frameje
 LibreOffice is not included in the package. It is licensed under the Mozilla Public License 2.0. LibreOffice is a trademark of
 The Document Foundation. Liboject is not made by them and is not affiliated with them.
 
-Based on an idea from PorLibOfficeUpd by UndertakerBen and a script from the Deskmodder forum.
+Based on an idea from PorLibOfficeUpd by UndertakerBen and Holgi's shrink script from the Deskmodder forum.
