@@ -1,0 +1,118 @@
+# Liboject
+
+[Deutsch](README.de.md)
+
+Liboject downloads LibreOffice, puts it together the way you want it, starts it as a portable copy and keeps it up to date.
+Everything stays in one folder: nothing is installed into Windows, no admin rights are needed, and you can move the folder or
+take it with you on a USB drive.
+
+![Overview](docs/screenshots/en/overview.png)
+
+- **Your choice:** 16 components, 123 languages and 57 dictionaries can each be ticked or unticked. If you change nothing,
+  nothing is missing.
+- **Straight from the source:** The package comes from The Document Foundation and is only used if its SHA-256 checksum matches.
+- **Safe updates:** Every new version is started once as a test before it replaces the old one. If that fails, the old one stays.
+- **Your profile stays yours:** Liboject never writes into the profile. Settings, dictionaries and templates survive every update.
+- **No extras:** no service, no background task, no runtime to install first.
+
+## Getting started
+
+You need 64-bit Windows 10 or 11 and about 2.7 GB of free space for the complete selection.
+Every update needs that much again for a short time, because the new version is built next to the old one.
+
+1. Download `liboject-<version>-windows-x64-portable.zip` from the **Releases** page and unpack it, for example to `D:\`. It
+   contains the folder `Liboject`. Do not use `C:\Program Files`, write access is missing there.
+2. Start `Liboject.exe`, click `Install`, choose the scope and confirm. The download is about 380 MB.
+3. Start Writer, Calc and the others from the window or through shortcuts.
+
+The executable is not signed, so Windows may show a warning on the first start. The checksums are listed with every release.
+
+**Updating Liboject itself:** replace `Liboject.exe` with the one from the new package. Everything else stays.
+
+## Scope
+
+![Scope window](docs/screenshots/en/scope.png)
+
+| Preset | On disk | What is missing |
+| --- | --- | --- |
+| Complete | about 1590 MB | nothing |
+| Reduced | about 750 MB | all languages and dictionaries except yours and English, additional icon sets, tools and extras |
+| Minimal | about 620 MB | also Python, PDF import, tabbed interface, gallery, macros and Java, Base, templates, extensions, rare file formats, Explorer integration, color palettes |
+
+You can go on from any preset and change single items. The window explains for each of them what you lose.
+
+**Math** is never left out by a preset. Without it, documents with formulas lose them when saved, including Word files.
+
+Liboject remembers what you left out, not what you kept. Anything a new LibreOffice version adds is therefore included.
+If you change the scope later, the button offers `Set up again`. That downloads the package once more.
+
+Under "Default settings" you can turn off the tip of the day, the welcome window, donation notes and others, and choose
+colors and zoom. These are only defaults: whatever you set in LibreOffice itself takes precedence.
+
+## Versions
+
+- **Always the latest:** the newest finished version.
+- **Preview versions too:** also release candidates until the finished version is out. Meant for testing. Alphas and betas are
+  not offered.
+- **Stay with a branch,** for example 26.2: only updates within it.
+
+Going back to an older version is possible. Liboject asks first and copies the profile to `Profile <old version>`, because an
+older LibreOffice may not fully understand the profile of a newer one.
+
+## Integrate into Windows
+
+Offered once after the first installation, later in the menu. Everything is optional, applies only to your user account and can
+be removed again:
+
+- shortcuts for Writer, Calc, Impress and Draw on the desktop and in the start menu
+- LibreOffice as a choice for office documents. What a double click opens is still decided by you in the Windows settings.
+- pinning to the taskbar, Windows asks for each program
+
+If you move the folder, Liboject offers to update the shortcuts and file types.
+
+**Removing Liboject:** first untick everything under "Integrate into Windows", then delete the folder.
+
+**Two copies,** for example finished and preview version: use two folders, each with its own `Liboject.exe` and profile. Shortcuts
+and file types exist only once, the copy where you ticked them last gets them.
+
+## What is where
+
+```
+Liboject\
+├── Liboject.exe
+├── Liboject.json    your selection, appearance, window position
+├── App\             LibreOffice, replaced completely with every update
+└── Profile\         your LibreOffice profile, the only folder worth backing up
+```
+
+All paths are derived from the program folder at startup, the drive letter does not matter.
+
+## Good to know
+
+- **Outside the folder** Liboject only writes what you tick under "Integrate into Windows", and a crash report to
+  `%LOCALAPPDATA%\Liboject` if it ever crashes.
+- **LibreOffice's own update check** is turned off by default, because Liboject does that. You can turn it back on.
+- **Network:** The proxy and the certificate store of Windows are used. The menu has a setting for your own download source.
+- **Close LibreOffice** before updating, otherwise Liboject asks you to.
+- **Interrupted installation:** If the replacement is cut off halfway, Liboject restores the previous state at the next start.
+
+## Building it yourself
+
+You need Rust (target `x86_64-pc-windows-msvc`), the Visual Studio Build Tools and PowerShell.
+
+```powershell
+.\build.ps1
+```
+
+The result is in `release\<version>`. Tests: `cargo test`. Tests with a real package only run on request: set `LIBOJECT_MSI` to
+an MSI and use `cargo test --release -- --ignored`. Comments and commit messages are in German.
+
+## License and trademarks
+
+Liboject is released under the [MIT License](LICENSE), as is the copy of Frameject. The licenses of the built-in packages are in
+[assets/LIZENZEN.txt](assets/LIZENZEN.txt) and in the program under "About Liboject".
+
+LibreOffice is not included in the package. It is licensed under the Mozilla Public License 2.0. LibreOffice is a trademark of
+The Document Foundation. Liboject is not made by them and is not affiliated with them.
+
+Based on an idea from PorLibOfficeUpd by UndertakerBen and a script from the Deskmodder forum.

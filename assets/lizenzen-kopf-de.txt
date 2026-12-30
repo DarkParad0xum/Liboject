@@ -1,0 +1,38 @@
+# Liboject und Frameject
+
+MIT License
+
+Copyright (c) 2026 DarkParad0xum
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+# LibreOffice
+
+LibreOffice liegt dem Paket nicht bei. Liboject lädt es bei der Installation direkt bei The Document Foundation, es gelten
+deren Bedingungen (Mozilla Public License 2.0 und weitere, nach der Installation in App\license.txt). LibreOffice ist eine
+Marke von The Document Foundation. Liboject stammt nicht von The Document Foundation und wird von ihr nicht unterstützt.
+
+# Vorbilder
+
+Die Idee stammt von PorLibOfficeUpd von UndertakerBen (MIT-Lizenz, https://github.com/UndertakerBen/PorLibOfficeUpd), die
+Gruppen für ein kleineres LibreOffice von einem Skript aus dem Deskmodder-Forum. Quelltext wurde von beiden nicht übernommen.
+
+# Rust-Pakete
+
+Eingebaut sind diese Pakete, die Texte stehen darunter:

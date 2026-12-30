@@ -1,0 +1,3 @@
+#define PU_ICON "../icons/liboject.ico"
+#define PU_DESC "Liboject"
+#include "common.rc"
