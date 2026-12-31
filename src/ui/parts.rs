@@ -254,9 +254,10 @@ impl PartsDialog {
     fn defaults_page(&mut self, ui: &mut Ui) {
         ui.add(egui::Label::new(t("Was du später in LibreOffice selbst einstellst, geht vor.", "Whatever you set in LibreOffice later takes precedence.")).wrap());
         let d = &mut self.wish.defaults;
-        frame::section(ui, t("Abschalten", "Turn off"));
-        for (on, text) in [
-            (&mut d.no_update_check, t("Updateprüfung von LibreOffice, das macht Liboject", "LibreOffice update check, Liboject does that")),
+        frame::section(ui, t("Meldungen", "Messages"));
+        ui.label(t("Ohne Haken ist es abgeschaltet.", "Without a tick it is turned off."));
+        for (off, text) in [
+            (&mut d.no_update_check, t("Updateprüfung von LibreOffice, unnötig, das macht Liboject", "LibreOffice update check, not needed, Liboject does that")),
             (&mut d.no_welcome, t("Willkommensfenster beim ersten Start", "Welcome window at first start")),
             (&mut d.no_tips, t("Tipp des Tages", "Tip of the day")),
             (&mut d.no_donate, t("Hinweise auf Spenden und Mitarbeit", "Notes about donating and getting involved")),
@@ -264,7 +265,11 @@ impl PartsDialog {
             (&mut d.no_alien_warning, t("Rückfrage beim Speichern in Formaten von Word und Excel", "Question when saving in Word and Excel formats")),
             (&mut d.no_splash, t("Startbild", "Splash screen")),
         ] {
-            ui.checkbox(on, text);
+            // Gemerkt wird, was aus ist. Ein Haken heißt wie auf den anderen Seiten: ist da.
+            let mut on = !*off;
+            if ui.checkbox(&mut on, text).changed() {
+                *off = !on;
+            }
         }
         frame::section(ui, t("Aussehen", "Appearance"));
         egui::Grid::new("aussehen").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {

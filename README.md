@@ -59,7 +59,7 @@ Liboject remembers what you left out, not what you kept. Anything a new LibreOff
 If you change the scope later, the button offers `Set up again`. That downloads the package once more.
 
 Under "Default settings" you can turn off the tip of the day, the welcome window, donation notes and others, and choose
-colors and zoom. These are only defaults: whatever you set in LibreOffice itself takes precedence.
+colors and zoom. A tick means on, as everywhere else. These are only defaults: whatever you set in LibreOffice itself takes precedence.
 
 ## Versions
 

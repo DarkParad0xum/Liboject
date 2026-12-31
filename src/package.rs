@@ -169,10 +169,10 @@ impl Package {
         &self.empty_dirs
     }
 
-    /// Schreibt alle Dateien, die `keep` behalten will, nach `dest`. Der Ordner muss leer sein oder fehlen.
+    /// Schreibt alle Dateien und leeren Ordner, die `keep` behalten will, nach `dest`. Ordner enden dabei auf `/`. Der Ordner muss leer sein oder fehlen.
     pub fn unpack(&self, dest: &Path, keep: &dyn Fn(&str) -> bool, on_progress: Progress) -> Result<()> {
         let wanted: Vec<&Entry> = self.entries.iter().filter(|e| keep(&e.path)).collect();
-        let mut dirs: HashSet<PathBuf> = self.empty_dirs.iter().map(|d| dest.join(d)).collect();
+        let mut dirs: HashSet<PathBuf> = self.empty_dirs.iter().filter(|d| keep(&format!("{d}/"))).map(|d| dest.join(d)).collect();
         dirs.extend(wanted.iter().filter_map(|e| Some(dest.join(&e.path).parent()?.to_path_buf())));
         for d in &dirs {
             std::fs::create_dir_all(d)?;

@@ -32,12 +32,12 @@ fn echtes_paket() {
     // Umlaut, Leerzeichen und ein langer Pfad
     let dest = testdir("Größe ä").join("x".repeat(90)).join("y".repeat(60));
     let mut last = (0, 0);
-    let keep = |f: &str| f.starts_with("program/") || f.starts_with("System64/");
+    let keep = |f: &str| f.starts_with("program/") || f.starts_with("System64/") || f.starts_with("share/uno_packages/");
     p.unpack(&dest, &keep, &mut |a, b| last = (a, b)).unwrap();
     assert!(last.0 == last.1 && last.1 > 100_000_000, "{last:?}");
     assert_eq!(machine(&dest.join("program/soffice.bin")), 0x8664);
     assert_eq!(machine(&dest.join("System64/vcruntime140.dll")), 0x8664);
-    assert!(!dest.join("share/extensions").exists() && dest.join("share/uno_packages/cache").is_dir());
+    assert!(!dest.join("share/extensions").exists() && !dest.join("share/autotext").exists() && dest.join("share/uno_packages/cache").is_dir());
     assert!(!dest.join("liboject.cab").exists());
     for e in p.entries().iter().filter(|e| keep(&e.path)) {
         assert_eq!(std::fs::metadata(dest.join(&e.path)).map(|m| m.len()).unwrap_or(u64::MAX), e.size, "{}", e.path);

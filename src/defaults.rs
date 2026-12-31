@@ -110,6 +110,19 @@ fn move_files(from: &Path, to: &Path) -> Result<()> {
     Ok(std::fs::remove_dir_all(from)?)
 }
 
+/// Nimmt aus der Liste der Spracherkennung, was abgewählt ist. Fehlt auch nur eine Datei daraus, erkennt LibreOffice sonst
+/// gar keine Sprache mehr.
+fn shorten_language_list(app: &Path) -> Result<()> {
+    let dir = app.join("share").join("fingerprint");
+    let Ok(text) = std::fs::read(dir.join("fpdb.conf")) else { return Ok(()) };
+    let there = |line: &&[u8]| {
+        let name = String::from_utf8_lossy(line.split(|b| b.is_ascii_whitespace()).next().unwrap_or_default()).into_owned();
+        !name.ends_with(".lm") || dir.join(name).is_file()
+    };
+    let new = text.split_inclusive(|b| *b == b'\n').filter(there).collect::<Vec<_>>().concat();
+    Ok(if new != text { std::fs::write(dir.join("fpdb.conf"), new)? })
+}
+
 /// Macht aus dem ausgepackten Paket ein portables LibreOffice.
 pub fn arrange(app: &Path, d: &Defaults, ui: Option<&str>) -> Result<()> {
     // Ohne installierte VC++-Runtime startet es sonst nicht
@@ -118,6 +131,7 @@ pub fn arrange(app: &Path, d: &Defaults, ui: Option<&str>) -> Result<()> {
     move_files(&app.join("Fonts"), &app.join("share").join("fonts").join("truetype"))?;
     // Das eigene Profil gilt damit auch, wenn jemand swriter.exe direkt startet
     set_line(&app.join("program").join("bootstrap.ini"), "UserInstallation", "$ORIGIN/../../Profile")?;
+    shorten_language_list(app)?;
     write_defaults(app, d, ui)
 }
 
@@ -234,5 +248,28 @@ mod tests {
         // Ohne bootstrap.ini liefe LibreOffice mit dem Profil in AppData
         fs::remove_file(app.join("program/bootstrap.ini")).unwrap();
         assert!(arrange(&app, &Defaults::default(), None).is_err());
+    }
+
+    /// Fehlt eine Datei aus der Liste, erkennt LibreOffice gar keine Sprache mehr.
+    #[test]
+    fn spracherkennung_nennt_nur_was_da_ist() {
+        let app = testdir("fpdb");
+        let dir = app.join("share/fingerprint");
+        fs::create_dir_all(&dir).unwrap();
+        let conf = dir.join("fpdb.conf");
+        let text = "# Liste\n\nfr.lm   fr--utf8\nde.lm\tde--utf8  #deutsch\nzh-Hans.lm  zh-CN-utf8\nen.lm en--utf8\n";
+        fs::write(&conf, text).unwrap();
+        for l in ["de", "en", "fr", "zh-Hans"] {
+            fs::write(dir.join(format!("{l}.lm")), "").unwrap();
+        }
+        shorten_language_list(&app).unwrap();
+        assert_eq!(fs::read_to_string(&conf).unwrap(), text, "vollständig bleibt sie, wie sie ist");
+        fs::remove_file(dir.join("fr.lm")).unwrap();
+        fs::remove_file(dir.join("zh-Hans.lm")).unwrap();
+        shorten_language_list(&app).unwrap();
+        assert_eq!(fs::read_to_string(&conf).unwrap(), "# Liste\n\nde.lm\tde--utf8  #deutsch\nen.lm en--utf8\n");
+        fs::remove_dir_all(&dir).unwrap();
+        shorten_language_list(&app).unwrap();
+        assert!(!dir.exists());
     }
 }

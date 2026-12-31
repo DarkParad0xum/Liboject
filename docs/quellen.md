@@ -23,3 +23,9 @@ selben Ort, für x64 (`_amd64`) und ARM64 (`_arm64`).
 
 27.2 (geprüft an 27.2.0.1) bringt zwei neue Sprachen mit, Aragonesisch (`an`) und Saraiki (`skr`). Sie stehen noch nicht in
 `LANGUAGES` und bleiben deshalb immer installiert. Zur fertigen 27.2: Listen, `dateien-*.txt` und Größen neu erzeugen.
+
+## Spracherkennung
+
+`share/fingerprint/fpdb.conf` zählt alle `.lm` auf. Fehlt nur eine davon, erkennt LibreOffice gar keine Sprache mehr, ohne
+Meldung (gemessen an 26.8.4). Liboject kürzt die Liste deshalb mit. `share/numbertext` verträgt Lücken, eine fehlende Sprache
+schreibt Ziffern. Leere Ordner bringt das Paket über die Tabelle `CreateFolder` mit, auch für Sprachen in `share/autotext`.

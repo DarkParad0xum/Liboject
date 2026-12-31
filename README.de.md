@@ -57,7 +57,7 @@ Liboject merkt sich, was fehlen soll, nicht was bleibt. Was eine neue Version vo
 Umfang später ändert, bekommt am Knopf `Neu einrichten`. Das lädt das Paket noch einmal.
 
 Unter "Voreinstellungen" lassen sich Tipp des Tages, Willkommensfenster, Spendenhinweise und anderes abschalten, dazu Farben und
-Zoom wählen. Das sind nur Vorgaben: Was du in LibreOffice selbst einstellst, geht vor.
+Zoom wählen. Ein Haken heißt auch hier: ist an. Das sind nur Vorgaben: Was du in LibreOffice selbst einstellst, geht vor.
 
 ## Versionen
 

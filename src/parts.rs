@@ -69,6 +69,9 @@ const PATTERNS: &[(Part, &[&str])] = &[
             "program/unopkg.*",
             "program/update_service.exe",
             "program/updater.exe",
+            // Schlüssel statt Texten, für Übersetzer
+            "share/registry/Langpack-qtz.xcd",
+            "share/registry/res/*_qtz.xcd",
         ],
     ),
     (Python, &["program/python*", "program/pyuno*", "program/services/*py*.rdb", "program/access2base.py", "program/mailmerge.py", "program/msgbox.py", "program/officehelper.py", "share/Scripts/python/*", "share/registry/librelogo.xcd"]),
@@ -131,7 +134,14 @@ const BY_LANGUAGE: &[(&str, &str)] = &[
     ("share/Scripts/python/LibreLogo/LibreLogo_", ".properties"),
     ("share/template/common/l10n/", "_ott"),
     ("share/wordbook/", ".dic"),
+    ("share/fingerprint/", ".lm"),
+    ("share/numbertext/", ".sor"),
 ];
+
+/// Hier liegt auch einiges für Sprachen, die keine Oberfläche haben. Das zählt zum Beiwerk.
+const MORE_LANGUAGES: &[&str] = &["share/fingerprint/", "share/numbertext/", "share/autocorr/", "share/autotext/"];
+/// Das braucht jede Sprache.
+const SHARED: &[&str] = &["Roman", "Suzhou", "common"];
 
 /// Englisch steckt im Programm und lässt sich nicht abwählen.
 pub const ENGLISH: &str = crate::language::ENGLISH;
@@ -192,7 +202,7 @@ impl Part {
         match self {
             Fonts => t("Ersatz für Calibri, Cambria, Arial, Times und andere. Ohne ihn sehen Dokumente anders aus, wenn Windows die Schrift nicht hat.", "Replacements for Calibri, Cambria, Arial, Times and others. Without them documents look different if Windows lacks the font."),
             Icons => t("Alle Symbole außer Colibre hell und dunkel, das ist der Standard.", "All icons except Colibre light and dark, which is the standard."),
-            Extras => t("Werkzeuge für die Konsole, Liesmich-Dateien, Bilder der Hilfe und der eigene Updater. Die Hilfe öffnet sich weiterhin im Browser.", "Console tools, readme files, help images and the built-in updater. The help still opens in the browser."),
+            Extras => t("Werkzeuge für die Konsole, Liesmich-Dateien, Bilder der Hilfe, der eigene Updater, Spracherkennung für Sprachen ohne eigene Oberfläche. Die Hilfe öffnet sich weiterhin im Browser.", "Console tools, readme files, help images, the built-in updater, language detection for languages without a user interface. The help still opens in the browser."),
             Python => t("Erweiterungen und Makros in Python, Serienbriefe per E-Mail.", "Extensions and macros in Python, mail merge by e-mail."),
             PdfImport => t("PDF-Dateien in Draw öffnen. Als PDF speichern geht weiterhin.", "Opening PDF files in Draw. Saving as PDF still works."),
             Tabbed => t("Die Oberfläche mit Registerkarten. Menü und Symbolleisten bleiben.", "The user interface with tabs. The menu and toolbars remain."),
@@ -229,7 +239,11 @@ fn matches(pattern: &str, path: &str) -> bool {
 }
 
 pub fn part(path: &str) -> Option<Part> {
-    PATTERNS.iter().find(|(_, all)| all.iter().any(|p| matches(p, path))).map(|(part, _)| *part)
+    let listed = PATTERNS.iter().find(|(_, all)| all.iter().any(|p| matches(p, path))).map(|(part, _)| *part);
+    listed.or_else(|| {
+        let code = MORE_LANGUAGES.iter().any(|f| path.starts_with(f)).then(|| language_code(path))??;
+        (!SHARED.contains(&code.as_str()) && owners(&code).is_empty()).then_some(Extras)
+    })
 }
 
 /// `pt_BR`, `sr@latin` und `ca@valencia` heißen anderswo im Paket `pt-BR`, `sr-Latn` und `ca-valencia`.
@@ -248,6 +262,11 @@ fn language_code(path: &str) -> Option<String> {
 /// Sprachen der Oberfläche, zu denen ein Code gehört: `de-DE` zu `de`, `sr-Latn-RS` zu `sr-Latn`, `en-AU` zu allen
 /// englischen. Leer bei allem, was Liboject nicht kennt.
 fn owners(code: &str) -> Vec<&'static str> {
+    match code {
+        "no" => return vec!["nb", "nn"],
+        "sh" => return vec!["bs", "sr-Latn"],
+        _ => {}
+    }
     let find = |c: &str| LANGUAGES.iter().copied().find(|l| *l == c);
     let mut short = code;
     loop {
@@ -424,7 +443,7 @@ mod tests {
     #[test]
     fn unbekanntes_bleibt() {
         let d = everything();
-        for f in ["program/resource/tlh/LC_MESSAGES/sw.mo", "share/extensions/dict-tlh/tlh.dic", "program/neu.dll", "neu/x.txt", "share/registry/Langpack-qtz.xcd", "share/autocorr/acor_vro-EE.dat", "share/wordbook/technical.dic"] {
+        for f in ["program/resource/tlh/LC_MESSAGES/sw.mo", "share/extensions/dict-tlh/tlh.dic", "program/neu.dll", "neu/x.txt", "share/registry/Langpack-tlh.xcd", "share/wordbook/technical.dic", "share/numbertext/Roman.sor", "share/numbertext/Suzhou.sor", "share/fingerprint/fpdb.conf"] {
             assert!(d.keeps(f, "de"), "{f}");
         }
     }
@@ -437,6 +456,35 @@ mod tests {
         }
         for f in ["program/resource/de/LC_MESSAGES/sw.mo", "share/extensions/dict-de/de_DE_frami.dic", "share/config/images_sifr.zip", "share/config/images_colibre_svg.zip", "share/registry/ctl_ar.xcd", "share/registry/cjk_ja.xcd", "help/index.html"] {
             assert!(!d.keeps(f, "fr"), "{f}");
+        }
+    }
+
+    /// Spracherkennung, Zahlwörter und AutoKorrektur gehören zu ihrer Sprache. Hat die keine Oberfläche, zählen sie zum Beiwerk.
+    #[test]
+    fn minimal_hat_keine_sprachreste() {
+        let d = Dropped::preset(Preset::Minimal, "de");
+        let left = |folder: &str| files().filter_map(|(_, f)| f.strip_prefix(folder).filter(|_| d.keeps(f, "de"))).collect::<Vec<_>>();
+        assert_eq!(left("share/fingerprint/"), ["de.lm", "en.lm", "fpdb.conf"]);
+        assert_eq!(left("share/numbertext/"), ["Roman.sor", "Suzhou.sor", "de.sor", "en.sor"]);
+        assert_eq!(left("share/autocorr/"), ["acor_de.dat", "acor_en-AU.dat", "acor_en-US.dat"]);
+        assert!(!files().any(|(_, f)| f.starts_with("share/registry/") && f.contains("qtz") && d.keeps(f, "de")), "Testsprache für Übersetzer");
+        // Diese Ordner bringt das Paket leer mit. In "common" sucht LibreOffice in jeder Sprache.
+        for l in ["ab", "ckb", "fur", "hy", "qtz", "sat-Olck", "tl"] {
+            assert!(!d.keeps(&format!("share/autotext/{l}/"), "de"), "{l}");
+        }
+        assert!(d.keeps("share/autotext/common/", "de") && d.keeps("share/uno_packages/cache/", "de"));
+        // Wer nur Französisch abwählt, behält den Rest
+        let french = Dropped { ui: ["fr".to_string()].into(), ..Default::default() };
+        let gone: Vec<_> = files().map(|(_, f)| f).filter(|f| (f.starts_with("share/fingerprint/") || f.starts_with("share/numbertext/")) && !french.keeps(f, "de")).collect();
+        assert_eq!(gone, ["share/fingerprint/fr.lm", "share/numbertext/fr.sor"]);
+    }
+
+    #[test]
+    fn norwegisch_und_serbisch_behalten_ihre_zahlwoerter() {
+        for (l, f) in [("nb", "no"), ("nn", "no"), ("sr-Latn", "sh"), ("bs", "sh"), ("zh-CN", "zh"), ("sr", "sr"), ("hu", "hu_Hung")] {
+            let f = format!("share/numbertext/{f}.sor");
+            assert!(Dropped::preset(Preset::Minimal, l).keeps(&f, l), "{l}: {f}");
+            assert!(!Dropped::preset(Preset::Minimal, "de").keeps(&f, "de"), "de: {f}");
         }
     }
 
@@ -475,7 +523,9 @@ mod tests {
             }
         }
         assert_eq!(ui.into_iter().collect::<Vec<_>>(), LANGUAGES);
-        assert_eq!(unknown.into_iter().collect::<Vec<_>>(), ["common", "qtz", "technical", "vro-EE"]);
+        // Ohne Oberfläche, also Beiwerk
+        unknown.retain(|c| !files().any(|(_, f)| language_code(f).as_deref() == Some(c) && part(f) == Some(Extras)));
+        assert_eq!(unknown.into_iter().collect::<Vec<_>>(), ["Roman", "Suzhou", "common", "technical"]);
         assert_eq!(files().filter_map(|(_, f)| dictionary(f)).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>(), DICTIONARIES);
         for p in Part::ALL {
             assert!(files().any(|(_, f)| part(f) == Some(p)), "{p:?}");
