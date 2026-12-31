@@ -1,5 +1,9 @@
 # Liboject
 
+> **Liboject ist in [Portaject](https://github.com/DarkParad0xum/Portaject) aufgegangen.** Dort steht LibreOffice neben den portablen
+> Browsern und Thunderbird, Neues erscheint nur noch dort. Der Umstieg braucht keinen neuen Download: `App`, `Profile` und
+> `Liboject.json` in den Ordner `LibreOffice` von Portaject verschieben. Liboject 1.1.1 bleibt hier verfügbar und läuft weiter.
+
 [English](README.md)
 
 Liboject lädt LibreOffice, stellt es nach Wunsch zusammen, startet es portabel und hält es aktuell. Alles bleibt in einem
