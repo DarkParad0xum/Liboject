@@ -2,6 +2,7 @@
 
 use liboject::package::Package;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 fn msi() -> PathBuf {
     std::env::var_os("LIBOJECT_MSI").expect("LIBOJECT_MSI zeigt auf keine MSI").into()
@@ -101,21 +102,110 @@ fn keine_dll_fehlt() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Reicht das lokale Paket über http weiter, damit der ganze Weg läuft.
-fn serve() -> liboject::source::Release {
+/// Reicht den Ordner mit den Paketen über http weiter, samt `.sha256` daneben. Zählt die ganzen Downloads von `.msi`.
+fn serve() -> (liboject::source::Release, Arc<Mutex<Vec<String>>>) {
     use std::io::{Read, Write};
     let file = msi();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/x.msi", listener.local_addr().unwrap());
+    let base = format!("http://{}/", listener.local_addr().unwrap());
+    let name = file.file_name().unwrap().to_string_lossy().into_owned();
     let size = std::fs::metadata(&file).unwrap().len();
     let sha256 = std::fs::read_to_string(format!("{}.sha256", file.display())).unwrap()[..64].to_string();
+    let loaded = Arc::new(Mutex::new(Vec::new()));
+    let log = loaded.clone();
+    let dir = file.parent().unwrap().to_path_buf();
     std::thread::spawn(move || {
-        let (mut s, _) = listener.accept().unwrap();
-        let _ = s.read(&mut [0u8; 4096]);
-        write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n").unwrap();
-        std::io::copy(&mut std::fs::File::open(file).unwrap(), &mut s).unwrap();
+        for s in listener.incoming() {
+            let (mut s, dir, log) = (s.unwrap(), dir.clone(), log.clone());
+            std::thread::spawn(move || {
+                let mut b = [0u8; 4096];
+                let n = s.read(&mut b).unwrap_or(0);
+                let head = String::from_utf8_lossy(&b[..n]).into_owned();
+                let name = head.split(' ').nth(1).unwrap_or_default().trim_start_matches('/').to_string();
+                let Ok(mut f) = std::fs::File::open(dir.join(&name)) else {
+                    let _ = write!(s, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    return;
+                };
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", f.metadata().unwrap().len());
+                if head.starts_with("GET") {
+                    if name.ends_with(".msi") {
+                        log.lock().unwrap().push(name);
+                    }
+                    let _ = std::io::copy(&mut f, &mut s);
+                }
+            });
+        }
     });
-    liboject::source::Release { version: "26.8.4".into(), preview: false, file: liboject::download::RemoteFile { url, size, sha256 } }
+    let version = name.split('_').nth(1).unwrap().to_string();
+    (liboject::source::Release { version, preview: false, file: liboject::download::RemoteFile { url: base + &name, size, sha256 } }, loaded)
+}
+
+/// Beide Haken mit echten Paketen: `helppack_de` muss neben der MSI liegen.
+#[test]
+#[ignore]
+fn behalten_und_hilfe() {
+    use liboject::parts::{Dropped, Preset};
+    let root = testdir("live_haken").join("Größe ä");
+    let (release, loaded) = serve();
+    let app = root.join("App");
+    let mut last = None;
+    let start = std::time::Instant::now();
+    let mut show = |s: liboject::install::Step| {
+        if last.replace(std::mem::discriminant(&s)) != Some(std::mem::discriminant(&s)) {
+            println!("{:.0} s {s:?}", start.elapsed().as_secs_f32());
+        }
+    };
+    let count = |what: &str| {
+        let n = loaded.lock().unwrap().drain(..).collect::<Vec<_>>();
+        println!("{what}: {n:?}");
+        n.len()
+    };
+    let reduced = liboject::config::Wish { dropped: Dropped::preset(Preset::Reduced, "de"), keep_package: true, offline_help: true, ..Default::default() };
+    liboject::install::install(&root, &release, &reduced, "de-DE", &mut show).unwrap();
+    assert_eq!(count("neu"), 2);
+    let pages = std::fs::read_dir(app.join("help/de/text")).unwrap().count();
+    assert!(pages > 3 && app.join("help/index.html").is_file() && app.join("help/de/langnames.js").is_file());
+    liboject::install::install(&root, &release, &liboject::config::Wish { dropped: Dropped::default(), ..reduced.clone() }, "de-DE", &mut show).unwrap();
+    assert_eq!(count("vollständig"), 0);
+    let all = || {
+        let (mut out, mut open) = (std::collections::BTreeSet::new(), vec![app.join("help")]);
+        while let Some(dir) = open.pop() {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                if e.path().is_dir() { open.push(e.path()) } else { out.insert(e.path()); }
+            }
+        }
+        out
+    };
+    let with = all();
+    liboject::help::remove(&root).unwrap();
+    let icons = app.join("help/media/icon-themes/cmd/de");
+    assert!(icons.is_dir(), "gehört zum großen Paket");
+    println!("mit Hilfe {} Dateien, ohne {}", with.len(), all().len());
+    assert!(!app.join("help/de").exists() && !app.join("help/media/files/scalc/de").exists() && app.join("help/media/files/scalc").is_dir());
+    liboject::help::add(&root, &release, &reduced, "de-DE", &mut show).unwrap();
+    assert_eq!(count("Hilfe wieder"), 0);
+    assert!(app.join("help/de/langnames.js").is_file());
+    assert_eq!(all(), with, "nach dem Nachladen wieder alles da");
+}
+
+/// Mit behaltener Datei braucht eine andere Auswahl keinen Download. Kommt ohne Hilfepaket aus.
+#[test]
+#[ignore]
+fn paket_behalten() {
+    use liboject::{config::Wish, install::install, parts::{Dropped, Preset}};
+    let root = testdir("live_paket").join("Größe ä");
+    let (release, loaded) = serve();
+    let mut wish = Wish { dropped: Dropped::preset(Preset::Minimal, "de"), keep_package: true, ..Default::default() };
+    install(&root, &release, &wish, "de-DE", &mut |_| {}).unwrap();
+    assert_eq!((loaded.lock().unwrap().len(), liboject::packages::kept(&root, &release.file)), (1, true));
+    for gone in ["Roman.sor", "Suzhou.sor", "fr.sor"] {
+        assert!(!root.join("App/share/numbertext").join(gone).exists(), "{gone}");
+    }
+    wish.dropped = Dropped::preset(Preset::Reduced, "de");
+    install(&root, &release, &wish, "de-DE", &mut |_| {}).unwrap();
+    assert_eq!(loaded.lock().unwrap().len(), 1, "kein zweiter Download");
+    liboject::packages::clear(&root);
+    assert!(!root.join("Paket").exists());
 }
 
 /// Installiert mit dieser Auswahl und wandelt danach mit dem eigenen Profil um.
@@ -125,7 +215,7 @@ fn install(name: &str, dropped: liboject::parts::Dropped) -> PathBuf {
     wish.defaults = liboject::defaults::Defaults { no_welcome: true, no_tips: true, no_donate: true, no_crash_report: true, no_alien_warning: true, no_splash: true, appearance: liboject::defaults::Appearance::Dark, zoom: Some(120), ..Default::default() };
     let start = std::time::Instant::now();
     let mut last = None;
-    liboject::install::install(&root, &serve(), &wish, "de-DE", &mut |s| {
+    liboject::install::install(&root, &serve().0, &wish, "de-DE", &mut |s| {
         if last.map(|l| std::mem::discriminant(&l)) != Some(std::mem::discriminant(&s)) {
             println!("{name}: {:.0} s {s:?}", start.elapsed().as_secs_f32());
         }

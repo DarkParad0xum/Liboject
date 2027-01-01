@@ -24,8 +24,15 @@ selben Ort, für x64 (`_amd64`) und ARM64 (`_arm64`).
 27.2 (geprüft an 27.2.0.1) bringt zwei neue Sprachen mit, Aragonesisch (`an`) und Saraiki (`skr`). Sie stehen noch nicht in
 `LANGUAGES` und bleiben deshalb immer installiert. Zur fertigen 27.2: Listen, `dateien-*.txt` und Größen neu erzeugen.
 
+## Offline-Hilfe
+
+`LibreOffice_<Version>_Win_x86-64_helppack_<Sprache>.msi` samt `.sha256` neben dem großen Paket, 69 Sprachen, auch in `testing/`. Darin
+liegt nur `help/<Sprache>/` und je ein Unterordner `<Sprache>` bei den Bildern und Beispielen unter `help/media/`, dazu leere Ordner, die nicht
+gebraucht werden. Keine Registry. `help/index.html` und der übrige gemeinsame Teil kommen aus dem großen Paket.
+
 ## Spracherkennung
 
 `share/fingerprint/fpdb.conf` zählt alle `.lm` auf. Fehlt nur eine davon, erkennt LibreOffice gar keine Sprache mehr, ohne
 Meldung (gemessen an 26.8.4). Liboject kürzt die Liste deshalb mit. `share/numbertext` verträgt Lücken, eine fehlende Sprache
-schreibt Ziffern. Leere Ordner bringt das Paket über die Tabelle `CreateFolder` mit, auch für Sprachen in `share/autotext`.
+schreibt Ziffern. `Roman.sor` und `Suzhou.sor` zählen zum Beiwerk: römische Zahlen in Listen, Seitenzahlen und `ROMAN()` rechnet
+LibreOffice selbst, das Ergebnis ist ohne die Dateien dasselbe (31.12.2026). Leere Ordner bringt das Paket über die Tabelle `CreateFolder` mit, auch für Sprachen in `share/autotext`.

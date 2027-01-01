@@ -16,7 +16,7 @@ pub enum Program {
 
 impl Program {
     pub const ALL: [Program; 6] = [Program::Writer, Program::Calc, Program::Impress, Program::Draw, Program::Base, Program::Math];
-    /// Für Verknüpfungen, Dateitypen und die Taskleiste
+    /// Sind immer installiert. Haben alle eine Verknüpfung, gilt der Haken dafür als gesetzt.
     pub const MAIN: [Program; 4] = [Program::Writer, Program::Calc, Program::Impress, Program::Draw];
 
     /// Eigenname, in jeder Sprache gleich.
@@ -52,11 +52,20 @@ impl Program {
     }
 
     pub fn start(self, root: &Path) -> std::io::Result<()> {
-        let mut cmd = Command::new(self.exe(root));
-        // Aus einem anderen LibreOffice geerbt, liefe sonst dieses
-        for name in crate::install::INHERITED {
-            cmd.env_remove(name);
-        }
-        cmd.spawn().map(drop)
+        run(&self.exe(root))
     }
+}
+
+/// Das Startcenter mit allen Programmen und den letzten Dokumenten.
+pub fn start_center(root: &Path) -> std::io::Result<()> {
+    run(&app_dir(root).join("program").join("soffice.exe"))
+}
+
+fn run(exe: &Path) -> std::io::Result<()> {
+    let mut cmd = Command::new(exe);
+    // Aus einem anderen LibreOffice geerbt, liefe sonst dieses
+    for name in crate::install::INHERITED {
+        cmd.env_remove(name);
+    }
+    cmd.spawn().map(drop)
 }

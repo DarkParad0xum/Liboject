@@ -3,8 +3,11 @@
 //! Der Stand auf der Platte wird nur in `read_disk` gelesen, nie beim Zeichnen und nie während einer Installation.
 
 use crate::config::{self, installed, load_wish, save_wish, Installed, Wish};
+use crate::integrate;
 use crate::install::{self, app_dir, is_step_back, Step};
-use crate::programs::Program;
+use crate::{help, packages};
+use crate::parts::Part;
+use crate::programs::{start_center, Program};
 use crate::source::{self, Found, Release, Track};
 use crate::version::{compare_versions, Verdict};
 use frameject::i18n::{t, tf};
@@ -21,6 +24,8 @@ pub enum Action {
     Update,
     /// Gleiche Version, andere Auswahl
     Rearrange,
+    /// Es fehlt nur die Hilfe
+    Help,
     StepBack,
 }
 
@@ -33,7 +38,14 @@ pub fn action(installed: Option<&Installed>, offered: Option<&str>, wish: &Wish,
     if compare_versions(&i.version, offered) == Verdict::Older {
         return Action::Update;
     }
-    if i.dropped.same_files(&i.language, &wish.dropped, &wish.target_language(windows)) { Action::None } else { Action::Rearrange }
+    if !i.dropped.same_files(&i.language, &wish.dropped, &wish.target_language(windows)) {
+        return Action::Rearrange;
+    }
+    // Eine überzählige Hilfe entfernt `set_wish` sofort, dafür braucht es keinen Knopf
+    match wish.help_language(windows) {
+        Some(l) if i.help.as_ref() != Some(&l) => if help::can_add(i) { Action::Help } else { Action::Rearrange },
+        _ => Action::None,
+    }
 }
 
 /// Was sich ohne neues Paket umstellen lässt.
@@ -189,6 +201,15 @@ impl Model {
     /// Lädt und richtet ein, was `action` anbietet.
     pub fn run(&mut self) {
         let Some(release) = self.release.clone().filter(|_| !self.busy) else { return };
+        // Übersicht oder ein zweites Fenster können seit der Anzeige etwas geändert haben. Dann erst zeigen, was jetzt gilt.
+        let (had, wish) = (self.installed.clone(), load_wish(&self.file));
+        self.read_disk();
+        if had != self.installed || self.file.exists() && wish != self.wish {
+            self.wish = wish;
+            self.notices.push_back(Notice { error: false, text: install::changed().0 });
+            self.check();
+            return;
+        }
         // Der gewählte Zweig ist weg, mit diesem Klick gilt wieder die neueste Version
         if self.gone.take().is_some() {
             self.wish.track = Track::Newest;
@@ -196,20 +217,22 @@ impl Model {
         }
         self.busy = true;
         let (root, wish, windows, sink) = (self.root.clone(), self.wish.clone(), self.windows.clone(), self.sink.clone());
+        let only_help = self.action() == Action::Help;
         std::thread::spawn(move || {
             let steps = sink.clone();
             let mut last = None;
             let mut report = move |s: Step| {
                 // Höchstens jede volle Promille, sonst zeichnet das Fenster tausende Male
                 let key = match s {
-                    Step::Downloading(a, b) | Step::Unpacking(a, b) => (std::mem::discriminant(&s), a.saturating_mul(1000).checked_div(b)),
+                    Step::Downloading(a, b) | Step::Help(a, b) | Step::Unpacking(a, b) => (std::mem::discriminant(&s), a.saturating_mul(1000).checked_div(b)),
                     _ => (std::mem::discriminant(&s), None),
                 };
                 if last.replace(key) != Some(key) {
                     steps.post(Event::Step(s));
                 }
             };
-            sink.post(Event::Installed(install::install(&root, &release, &wish, &windows, &mut report)));
+            let act = if only_help { help::add } else { install::install };
+            sink.post(Event::Installed(act(&root, &release, &wish, &windows, &mut report)));
         });
     }
 
@@ -229,25 +252,34 @@ impl Model {
         if (&old.track, &old.url) != (&self.wish.track, &self.wish.url) {
             self.check();
         }
+        if old.keep_package && !self.wish.keep_package {
+            packages::clear(&self.root);
+        }
         let (defaults, language) = (old.defaults != self.wish.defaults, old.language != self.wish.language);
         if let Some(i) = &self.installed {
             let files_fit = i.dropped.same_files(&i.language, &self.wish.dropped, &self.language());
             // Mit einer Sprache, deren Dateien fehlen, muss ohnehin neu eingerichtet werden
-            if defaults && !language || files_fit && language {
+            let change = defaults && !language || files_fit && language;
+            let drop_help = i.help.is_some() && !self.wish.offline_help;
+            if change || drop_help {
                 let (root, wish, sink) = (self.root.clone(), effective(i, &self.wish, files_fit), self.sink.clone());
                 self.busy = true;
                 self.status = t("LibreOffice wird umgestellt ...", "LibreOffice is being adjusted ...").into();
                 self.before = Some(old);
-                std::thread::spawn(move || sink.post(Event::DefaultsChanged(install::change_defaults(&root, &wish))));
+                std::thread::spawn(move || {
+                    let gone = if drop_help { help::remove(&root) } else { Ok(()) };
+                    sink.post(Event::DefaultsChanged(gone.and_then(|()| if change { install::change_defaults(&root, &wish) } else { Ok(()) })));
+                });
                 return;
             }
         }
         self.refresh_status();
     }
 
-    pub fn start(&mut self, p: Program) {
-        if let Err(e) = p.start(&self.root) {
-            self.notices.push_back(Notice { error: true, text: tf("{} konnte nicht gestartet werden:\n\n{}", "{} could not be started:\n\n{}", &[p.title(), &e.to_string()]) });
+    /// `None`: das Startcenter.
+    pub fn start(&mut self, p: Option<Program>) {
+        if let Err(e) = p.map_or_else(|| start_center(&self.root), |p| p.start(&self.root)) {
+            self.notices.push_back(Notice { error: true, text: tf("{} konnte nicht gestartet werden:\n\n{}", "{} could not be started:\n\n{}", &[p.map_or("LibreOffice", Program::title), &e.to_string()]) });
         }
     }
 
@@ -284,6 +316,9 @@ impl Model {
             Event::Step(step) => self.show_step(step),
             Event::Installed(result) => {
                 let before = self.installed.is_some();
+                if result.is_ok() {
+                    integrate::drop_missing(&self.root);
+                }
                 self.finish(result);
                 self.first_time = !before && self.installed.is_some();
             }
@@ -292,6 +327,8 @@ impl Model {
                 self.finish(result);
                 if let Some(old) = before {
                     self.wish.defaults = old.defaults;
+                    // Liegt die Hilfe noch da, ließ sie sich nicht entfernen
+                    self.wish.offline_help |= old.offline_help && self.installed.as_ref().is_some_and(|i| i.help.is_some());
                     // Eine neue Sprache bringt womöglich eine neue Auswahl mit, ohne sie bleibt der Umfang wie gewählt
                     if self.wish.language != old.language {
                         (self.wish.language, self.wish.dropped) = (old.language, old.dropped);
@@ -316,20 +353,10 @@ impl Model {
     fn show_step(&mut self, step: Step) {
         self.progress = None;
         self.detail.clear();
-        let text = match step {
-            Step::Checking => t("Ordner wird geprüft ...", "Checking the folder ..."),
-            Step::Downloading(..) => t("LibreOffice wird geladen ...", "Downloading LibreOffice ..."),
-            Step::Unpacking(..) => t("LibreOffice wird ausgepackt ...", "Unpacking LibreOffice ..."),
-            Step::Arranging => t("LibreOffice wird eingerichtet ...", "Setting up LibreOffice ..."),
-            Step::Testing => t("Probestart, das dauert beim ersten Mal etwas ...", "Test start, this takes a moment the first time ..."),
-            Step::Swapping => t("Die neue Fassung wird eingesetzt ...", "Putting the new version in place ..."),
-        };
-        self.status = text.into();
-        if let Step::Downloading(done, total) | Step::Unpacking(done, total) = step {
-            if total > 0 {
-                self.progress = Some(done as f32 / total as f32);
-                self.detail = format!("{} / {}", megabytes(done), megabytes(total));
-            }
+        self.status = step.text().into();
+        if let Some((done, total)) = step.amount() {
+            self.progress = Some(done as f32 / total as f32);
+            self.detail = format!("{} / {}", megabytes(done), megabytes(total));
         }
     }
 
@@ -339,6 +366,7 @@ impl Model {
             return;
         }
         let size = self.release.as_ref().map(|r| megabytes(r.file.size)).unwrap_or_default();
+        let kept = self.release.as_ref().is_some_and(|r| packages::kept(&self.root, &r.file));
         self.status = if self.checking {
             t("Suche nach Updates ...", "Checking for updates ...").into()
         } else if let Some(e) = &self.error {
@@ -348,6 +376,10 @@ impl Model {
         } else {
             match self.action() {
                 Action::None => t("LibreOffice ist aktuell.", "LibreOffice is up to date.").into(),
+                Action::Install if kept => t("Noch nicht installiert, das Paket liegt schon bereit.", "Not installed yet, the package is already here.").into(),
+                Action::Update if kept => t("Update verfügbar, das Paket liegt schon bereit.", "Update available, the package is already here.").into(),
+                Action::Rearrange if kept => t("Die Auswahl passt nicht zur Installation. Neu einrichten nimmt das vorhandene Paket.", "The selection does not match the installation. Setting up again uses the package that is already here.").into(),
+                Action::Help => t("Es fehlt nur die Offline-Hilfe, etwa 4 MB.", "Only the offline help is missing, about 4 MB.").into(),
                 Action::Install => tf("Noch nicht installiert, der Download hat {}.", "Not installed yet, the download is {}.", &[&size]),
                 Action::Update => tf("Update verfügbar, {}.", "Update available, {}.", &[&size]),
                 Action::Rearrange => tf("Die Auswahl passt nicht zur Installation. Neu einrichten lädt das Paket noch einmal, {}.", "The selection does not match the installation. Setting up again downloads the package once more, {}.", &[&size]),
@@ -360,14 +392,14 @@ impl Model {
 
     /// Beispieldaten nach Namen (`--stand`), ohne Netz und ohne Platte.
     pub fn demo(&mut self, name: &str) {
-        let version = |v: &str| Installed { version: v.into(), dropped: self.wish.dropped.clone(), language: "de".into() };
+        let version = |v: &str| Installed { version: v.into(), dropped: self.wish.dropped.clone(), language: "de".into(), help: None };
         self.installed = match name {
             "leer" | "laden" => None,
             "aktuell" => Some(version("26.8.4")),
             _ => Some(version("26.8.3")),
         };
         if self.installed.is_some() {
-            self.present = Program::ALL.into();
+            self.present = Program::ALL.into_iter().filter(|p| *p != Program::Base || !self.wish.dropped.parts.contains(&Part::Base)).collect();
         }
         self.branches = ["26.8", "26.2", "25.8"].map(String::from).into();
         self.release = Some(Release { version: "26.8.4".into(), preview: false, file: crate::download::RemoteFile { url: String::new(), size: 376_360_960, sha256: String::new() } });
@@ -398,7 +430,7 @@ mod tests {
     use crate::PortableError;
 
     fn have(version: &str, dropped: Dropped) -> Installed {
-        Installed { version: version.into(), dropped, language: "de".into() }
+        Installed { version: version.into(), dropped, language: "de".into(), help: None }
     }
 
     fn release(version: &str) -> Release {
@@ -426,6 +458,78 @@ mod tests {
         assert_eq!(action(Some(&reduced), Some("26.8.4"), &wish(&reduced.dropped, None), "fr-FR"), Action::Rearrange);
         // Von Hand hineinkopiert, Version unbekannt
         assert_eq!(action(Some(&have("", Dropped::default())), Some("26.8.4"), &all, "de-DE"), Action::Update);
+    }
+
+    #[test]
+    fn die_hilfe_allein_braucht_kein_neues_libreoffice() {
+        let with = |d: Dropped, l: Option<&str>| Wish { dropped: d, language: l.map(String::from), offline_help: true, ..Default::default() };
+        let reduced = || Dropped::preset(Preset::Reduced, "de");
+        let act = |i: &Installed, w: &Wish| action(Some(i), Some("26.8.4"), w, "de-DE");
+        let full = have("26.8.4", Dropped::default());
+        assert_eq!(act(&full, &with(Dropped::default(), None)), Action::Help);
+        assert_eq!(act(&have("26.8.4", reduced()), &with(reduced(), None)), Action::Rearrange, "der gemeinsame Teil fehlt");
+        let helped = Installed { help: Some("de".into()), ..full };
+        assert_eq!(act(&helped, &with(Dropped::default(), None)), Action::None);
+        assert_eq!(act(&helped, &with(Dropped::default(), Some("fr"))), Action::Help, "die Hilfe folgt der Sprache");
+        assert_eq!(act(&helped, &Wish::default()), Action::None);
+        assert_eq!(action(Some(&Installed { version: "26.8.3".into(), ..helped }), Some("26.8.4"), &with(Dropped::default(), None), "de-DE"), Action::Update);
+    }
+
+    #[test]
+    fn a_stale_window_asks_again() {
+        // Die Übersicht hat inzwischen 26.8.4 eingerichtet, hier steht noch 26.8.3 als Angebot und Stand
+        let mut m = model("model_veraltet");
+        m.release = Some(release("26.8.3"));
+        crate::config::write_installed(&app_dir(&m.root), &have("26.8.4", Dropped::default())).unwrap();
+        m.run();
+        assert!(!m.busy && m.checking && m.notices.pop_front().unwrap().text.contains("inzwischen geändert"));
+        assert_eq!(m.installed.as_ref().unwrap().version, "26.8.4");
+        // Oder ein zweites Fenster hat etwas anderes gewählt
+        let mut m = model("model_veraltet_wahl");
+        m.release = Some(release("26.8.4"));
+        let other = Wish { track: Track::Branch("26.2".into()), ..Default::default() };
+        save_wish(&m.file, &other).unwrap();
+        m.run();
+        assert!(!m.busy && m.notices.len() == 1 && m.wish == other);
+    }
+
+    #[test]
+    fn haken_weg_raeumt_sofort_auf() {
+        let mut m = model("model_haken");
+        let on = Wish { keep_package: true, offline_help: true, ..Default::default() };
+        m.set_wish(on.clone());
+        assert!(!m.busy);
+        let app = app_dir(&m.root);
+        let kept = packages::dir(&m.root).join("LibreOffice_26.8.3_Win_x86-64.msi");
+        for f in [app.join("help/de/langnames.js"), app.join("help/index.html"), kept.clone()] {
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, "x").unwrap();
+        }
+        std::fs::write(app.join("help/de/liboject-dateien.txt"), "de/langnames.js").unwrap();
+        crate::config::write_installed(&app, &Installed { help: Some("de".into()), ..have("26.8.3", Dropped::default()) }).unwrap();
+        m.read_disk();
+        m.set_wish(Wish { offline_help: true, ..Default::default() });
+        assert!(!m.busy && !kept.exists() && app.join("help/de").exists());
+        m.set_wish(Wish::default());
+        assert!(m.busy);
+        let e = m.rx.recv().unwrap();
+        m.handle(e);
+        assert!(!m.busy && m.notices.is_empty() && !app.join("help/de").exists() && app.join("help/index.html").is_file());
+        assert_eq!((m.installed.as_ref().unwrap().help.as_ref(), m.wish.offline_help), (None, false));
+    }
+
+    #[test]
+    fn behaltenes_paket_steht_in_der_statuszeile() {
+        let mut m = model("model_paket");
+        let name = "LibreOffice_26.8.3_Win_x86-64.msi";
+        m.release = Some(Release { file: crate::download::RemoteFile { url: format!("https://x/{name}"), size: 3, sha256: "x".into() }, ..release("26.8.3") });
+        std::fs::create_dir_all(packages::dir(&m.root)).unwrap();
+        std::fs::write(packages::dir(&m.root).join(name), "abc").unwrap();
+        m.set_wish(Wish { dropped: Dropped::preset(Preset::Reduced, "de"), keep_package: true, ..Default::default() });
+        assert!(m.status.contains("nimmt das vorhandene Paket"), "{}", m.status);
+        std::fs::write(packages::dir(&m.root).join(name), "zu lang").unwrap();
+        m.refresh_status();
+        assert!(m.status.contains("lädt das Paket noch einmal"));
     }
 
     fn model(name: &str) -> Model {
@@ -528,5 +632,14 @@ mod tests {
         other.defaults.no_tips = true;
         m.set_wish(other);
         assert!(m.busy);
+    }
+
+    #[test]
+    fn a_failed_start_is_reported() {
+        let mut m = Model::new(&testdir("model_start"), "de-DE".into(), || {});
+        m.start(None);
+        m.start(Some(Program::Calc));
+        let said: Vec<String> = m.notices.iter().map(|n| n.text.lines().next().unwrap().into()).collect();
+        assert_eq!(said, ["LibreOffice konnte nicht gestartet werden:", "Calc konnte nicht gestartet werden:"]);
     }
 }

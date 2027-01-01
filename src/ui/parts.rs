@@ -56,6 +56,8 @@ pub struct PartsDialog {
     languages: Vec<(String, String)>,
     dictionaries: Vec<(String, String)>,
     ask_math: Option<Message>,
+    /// Größe des Installationspakets, ohne Netz unbekannt
+    package: Option<u64>,
 }
 
 fn megabytes(bytes: u64) -> String {
@@ -77,10 +79,21 @@ fn check_row(ui: &mut Ui, on: &mut bool, text: &str, size: u64, locked: Option<&
     changed
 }
 
+/// Erklärung unter einem Haken.
+fn explain(ui: &mut Ui, text: &str, danger: bool) {
+    let pal = theme::current(ui.ctx());
+    ui.horizontal(|ui| {
+        // Sonst stünden einzeilige Erklärungen in einer Zeile so hoch wie ein Knopf
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.add_space(22.0);
+        ui.add(egui::Label::new(RichText::new(text).small().color(if danger { pal.danger } else { pal.text_weak })).wrap());
+    });
+}
+
 impl PartsDialog {
-    pub fn new(wish: &Wish, language: &str, first: bool) -> PartsDialog {
+    pub fn new(wish: &Wish, language: &str, first: bool, package: Option<u64>) -> PartsDialog {
         let named = |l: &[&str]| language::named(l.iter().map(|s| s.to_string()).collect());
-        PartsDialog { wish: wish.clone(), language: language.into(), first, page: 0, search: String::new(), languages: named(LANGUAGES), dictionaries: named(DICTIONARIES), ask_math: None }
+        PartsDialog { wish: wish.clone(), language: language.into(), first, page: 0, search: String::new(), languages: named(LANGUAGES), dictionaries: named(DICTIONARIES), ask_math: None, package }
     }
 
     pub fn select(&mut self, page: usize) {
@@ -119,7 +132,7 @@ impl PartsDialog {
     }
 
     pub fn size_mb(&self) -> u64 {
-        self.wish.dropped.estimate(&self.language) / 1_000_000
+        (self.wish.estimate(&self.language) + self.package.filter(|_| self.wish.keep_package).unwrap_or(0)) / 1_000_000
     }
 
     /// `Some`: übernommen.
@@ -168,6 +181,10 @@ impl PartsDialog {
         let main = if self.first { (&Art::Download, t("Installieren", "Install"), true) } else { (&Art::Check, "OK", true) };
         let total = tf("Auf der Platte etwa {} MB", "About {} MB on disk", &[&self.size_mb().to_string()]);
         let answers = frame::buttons(ui, row, &[main, (&Art::Cancel, t("Abbrechen", "Cancel"), true)], |ui| {
+            let size = self.package.map(|n| format!(" ({} MB)", n / 1_000_000)).unwrap_or_default();
+            let text = tf("Installationsdatei behalten{}", "Keep installation file{}", &[&size]);
+            ui.checkbox(&mut self.wish.keep_package, text).on_hover_text(t("Solange die Version gleich bleibt, braucht eine andere Auswahl dann keinen Download.", "As long as the version stays the same, a different selection then needs no download."));
+            ui.add_space(12.0);
             ui.label(total);
         });
         answers.iter().position(|r| r.clicked()).map(|i| i == 0)
@@ -193,19 +210,15 @@ impl PartsDialog {
 
     fn parts_page(&mut self, ui: &mut Ui) {
         ui.label(t("Ohne Haken fehlt, was darunter steht.", "Without a tick, what is described below is missing."));
+        let help_size = Wish { offline_help: true, ..self.wish.clone() }.help_size();
+        check_row(ui, &mut self.wish.offline_help, t("Offline-Hilfe", "Offline help"), help_size, None);
+        explain(ui, t("Die Hilfe von LibreOffice auf der Platte, in der gewählten Sprache. Sonst öffnet F1 sie im Netz.", "The help of LibreOffice on disk, in the chosen language. Otherwise F1 opens it online."), false);
         for p in Part::ALL {
             let mut keep = !self.wish.dropped.parts.contains(&p);
             if check_row(ui, &mut keep, p.title(), part_size(p), None) {
                 self.set_part(p, keep);
             }
-            let pal = theme::current(ui.ctx());
-            let color = if p == Part::Math { pal.danger } else { pal.text_weak };
-            ui.horizontal(|ui| {
-                // Sonst stünden einzeilige Erklärungen in einer Zeile so hoch wie ein Knopf
-                ui.spacing_mut().interact_size.y = 0.0;
-                ui.add_space(22.0);
-                ui.add(egui::Label::new(RichText::new(p.missing()).small().color(color)).wrap());
-            });
+            explain(ui, p.missing(), p == Part::Math);
         }
     }
 
@@ -293,14 +306,14 @@ mod tests {
     #[test]
     fn unveraendert_kommt_dasselbe_zurueck() {
         let wish = Wish::default();
-        let d = PartsDialog::new(&wish, "de", true);
+        let d = PartsDialog::new(&wish, "de", true, None);
         assert_eq!((d.wish.clone(), d.preset()), (wish, Some(Preset::Full)));
         assert!((1_550..1_650).contains(&d.size_mb()));
     }
 
     #[test]
     fn vorgaben_und_eigene_auswahl() {
-        let mut d = PartsDialog::new(&Wish::default(), "de", false);
+        let mut d = PartsDialog::new(&Wish::default(), "de", false, None);
         d.set_preset(Preset::Reduced);
         assert!((700..800).contains(&d.size_mb()) && d.preset() == Some(Preset::Reduced));
         d.set_part(Part::Gallery, false);
@@ -310,15 +323,26 @@ mod tests {
     }
 
     #[test]
+    fn haken_zaehlen_in_der_groesse() {
+        let mut d = PartsDialog::new(&Wish::default(), "de", true, Some(376_000_000));
+        let before = d.size_mb();
+        (d.wish.keep_package, d.wish.offline_help) = (true, true);
+        assert_eq!((d.size_mb() - before, d.preset()), (410, Some(Preset::Full)));
+        d.set_preset(Preset::Reduced);
+        assert!(d.wish.keep_package && d.wish.offline_help, "eine Vorgabe ändert die Haken nicht");
+        assert_eq!(d.wish.help_size(), 45_000_000);
+    }
+
+    #[test]
     fn math_fragt_erst_nach() {
-        let mut d = PartsDialog::new(&Wish::default(), "de", false);
+        let mut d = PartsDialog::new(&Wish::default(), "de", false, None);
         d.set_part(Part::Math, false);
         assert!(d.ask_math.is_some() && d.wish.dropped.parts.is_empty());
     }
 
     #[test]
     fn alle_und_keine() {
-        let mut d = PartsDialog::new(&Wish::default(), "de", false);
+        let mut d = PartsDialog::new(&Wish::default(), "de", false, None);
         d.set_all(Topic::Languages, false);
         assert!(!d.wish.dropped.ui.contains("de") && !d.wish.dropped.ui.contains(ENGLISH) && d.wish.dropped.ui.contains("fr"));
         assert_eq!(d.wish.dropped.ui, Dropped::preset(Preset::Reduced, "de").ui);

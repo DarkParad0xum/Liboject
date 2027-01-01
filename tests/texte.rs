@@ -117,6 +117,7 @@ fn readable(text: &str) -> bool {
 const SAME: &[(&str, &str)] = &[
     ("parts.rs", "zu"),
     ("install.rs", "App"),
+    ("packages.rs", "Paket"),
     ("install.rs", "Profile"),
     ("ui/model.rs", "leer"),
     ("ui/model.rs", "aktuell"),
@@ -134,7 +135,7 @@ fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
         let path = e.path();
         if path.is_dir() {
             sources(&path, out);
-        } else if path.extension().is_some_and(|x| x == "rs") {
+        } else if path.extension().is_some_and(|x| x == "rs") && !path.ends_with("testutil.rs") {
             let name = path.strip_prefix(concat!(env!("CARGO_MANIFEST_DIR"), r"\src")).unwrap().to_string_lossy().replace('\\', "/");
             out.push((name, std::fs::read_to_string(&path).unwrap()));
         }

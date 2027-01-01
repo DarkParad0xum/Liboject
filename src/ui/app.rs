@@ -5,6 +5,7 @@ use super::model::{Action, Model};
 use super::parts::PartsDialog;
 use super::settings::Settings;
 use super::source::{self, SourceDialog};
+use super::tiles::Tiles;
 use crate::integrate;
 use crate::config::Wish;
 use crate::language;
@@ -54,6 +55,7 @@ pub struct App {
     source: Option<SourceDialog>,
     /// Code und Name aller Sprachen, nach dem Namen sortiert
     languages: Vec<(String, String)>,
+    tiles: Tiles,
     shot: Option<Shot>,
 }
 
@@ -86,7 +88,7 @@ fn mark(model: &Model, pal: &Palette) -> (Mark, egui::Color32, &'static str) {
         Action::None => (Mark::On, pal.ok, t("Aktuell", "Up to date")),
         Action::Install => (Mark::Off, pal.warn, t("Noch nicht installiert", "Not installed yet")),
         Action::Update => (Mark::Half, pal.danger, t("Update verfügbar", "Update available")),
-        Action::Rearrange => (Mark::Half, pal.warn, t("Auswahl geändert", "Selection changed")),
+        Action::Rearrange | Action::Help => (Mark::Half, pal.warn, t("Auswahl geändert", "Selection changed")),
         Action::StepBack => (Mark::Off, pal.text_weak, t("Neuer als angeboten", "Newer than offered")),
     }
 }
@@ -95,7 +97,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub fn new(hwnd: isize, icon: egui::IconData, model: Model, settings: Settings, file: PathBuf, root: PathBuf, shot: Option<Shot>) -> App {
         let languages = language::named(LANGUAGES.iter().map(|l| l.to_string()).collect());
-        App { model, parts: None, integrate: None, source: None, languages, settings, file, root, title_bar: TitleBar::new(hwnd, icon.clone()), hwnd, about: About::new(icon), show_about: false, open_menu: false, message: None, shot }
+        App { model, parts: None, integrate: None, source: None, languages, settings, file, root, title_bar: TitleBar::new(hwnd, icon.clone()), hwnd, about: About::new(icon), show_about: false, open_menu: false, message: None, tiles: Tiles::default(), shot }
     }
 
     /// Einen Dialog nach Namen öffnen (`--dialog`, für Fotos).
@@ -136,7 +138,7 @@ impl App {
     }
 
     fn open_parts(&mut self, first: bool) {
-        self.parts = Some((PartsDialog::new(&self.model.wish, &self.model.language(), first), first));
+        self.parts = Some((PartsDialog::new(&self.model.wish, &self.model.language(), first, self.model.release.as_ref().map(|r| r.file.size)), first));
     }
 
     /// Der Knopf neben der Version.
@@ -144,7 +146,7 @@ impl App {
         match self.model.action() {
             Action::None => {}
             Action::Install => self.open_parts(true),
-            Action::Update | Action::Rearrange => self.model.run(),
+            Action::Update | Action::Rearrange | Action::Help => self.model.run(),
             Action::StepBack => {
                 let old = self.model.installed.as_ref().map(|i| i.version.clone()).unwrap_or_default();
                 let new = self.model.release.as_ref().map(|r| r.version.clone()).unwrap_or_default();
@@ -237,6 +239,7 @@ impl App {
                         Action::Install => (Art::Download, t("Installieren", "Install").into()),
                         Action::Update => (Art::Download, t("Aktualisieren", "Update").into()),
                         Action::Rearrange => (Art::Download, t("Neu einrichten", "Set up again").into()),
+                        Action::Help => (Art::Download, t("Hilfe laden", "Get help files").into()),
                         Action::StepBack => (Art::History, tf("Auf {} zurückgehen", "Go back to {}", &[version])),
                     };
                     if icon_button_sized(ui, art, &text, action != Action::None && !self.model.busy, vec2(150.0, 28.0)).clicked() {
@@ -258,7 +261,7 @@ impl App {
                     ui.horizontal(|ui| {
                         let language = self.model.language();
                         let name = wish.dropped.as_preset(&language).map_or(t("Eigene Auswahl", "Custom selection"), |p| p.title());
-                        let size = (wish.dropped.estimate(&language) / 1_000_000).to_string();
+                        let size = (wish.estimate(&language) / 1_000_000).to_string();
                         if icon_button_w(ui, Art::Tree, t("Ändern", "Change"), free, 90.0).clicked() {
                             self.open_parts(false);
                         }
@@ -295,17 +298,26 @@ impl App {
     }
 
     fn programs(&mut self, ui: &mut Ui) {
+        // Abgewählte Programme fehlen ganz, vor der ersten Installation sind alle zu sehen
+        let shown: Vec<Program> = Program::ALL.into_iter().filter(|p| self.model.installed.is_none() || self.model.present.contains(p)).collect();
+        let gap = ui.spacing().item_spacing.x;
+        let count = shown.len().max(1);
+        let w = ((ui.available_width() - gap * (count - 1) as f32) / count as f32).floor();
+        let wide = |n: usize| w * n as f32 + gap * (n - 1) as f32;
         ui.horizontal(|ui| {
-            let gap = ui.spacing().item_spacing.x;
-            let w = ((ui.available_width() - gap * (Program::ALL.len() - 1) as f32) / Program::ALL.len() as f32).floor();
-            for p in Program::ALL {
-                // Abgewählte Programme fehlen ganz, vor der ersten Installation sind alle zu sehen
-                if self.model.installed.is_some() && !self.model.present.contains(&p) {
-                    continue;
-                }
+            // Mittig über den anderen, bei gerader Anzahl so breit wie die beiden in der Mitte
+            let own = wide(2 - count % 2);
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space((wide(count) - own) / 2.0);
+            if self.tiles.wide(ui, "LibreOffice", self.model.installed.is_some() && !self.model.busy, own).clicked() {
+                self.model.start(None);
+            }
+        });
+        ui.horizontal(|ui| {
+            for p in shown {
                 let on = self.model.present.contains(&p) && !self.model.busy;
-                if icon_button_sized(ui, Art::Play, p.title(), on, vec2(w, 34.0)).clicked() {
-                    self.model.start(p);
+                if Tiles::tall(ui, p, on, w).clicked() {
+                    self.model.start(Some(p));
                 }
             }
         });

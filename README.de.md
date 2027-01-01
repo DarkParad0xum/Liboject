@@ -1,8 +1,8 @@
 # Liboject
 
-> **Liboject ist in [Portaject](https://github.com/DarkParad0xum/Portaject) aufgegangen.** Dort steht LibreOffice neben den portablen
-> Browsern und Thunderbird, Neues erscheint nur noch dort. Der Umstieg braucht keinen neuen Download: `App`, `Profile` und
-> `Liboject.json` in den Ordner `LibreOffice` von Portaject verschieben. Liboject 1.1.1 bleibt hier verfügbar und läuft weiter.
+> **Auch Browser und Thunderbird portabel?** Dafür gibt es [Portaject](https://github.com/DarkParad0xum/Portaject), LibreOffice ist
+> dort mit dabei. Liboject wird weiter gepflegt, für alle, die nur LibreOffice möchten. Ein Umstieg braucht keinen neuen Download:
+> `App`, `Profile` und `Liboject.json` in den Ordner `LibreOffice` von Portaject verschieben.
 
 [English](README.md)
 
@@ -39,7 +39,7 @@ Update braucht kurz noch einmal so viel, weil die neue Fassung neben der alten e
    [Releases](https://github.com/DarkParad0xum/Liboject/releases) laden und entpacken, etwa nach `D:\`. Darin liegt
    der Ordner `Liboject`. Nicht nach `C:\Program Files`, dort fehlt das Schreibrecht.
 2. `Liboject.exe` starten, auf `Installieren` klicken, Umfang wählen und bestätigen. Der Download hat rund 380 MB.
-3. Writer, Calc und die anderen im Fenster starten oder über Verknüpfungen.
+3. Im Fenster starten: `LibreOffice` öffnet das Startcenter, darunter stehen Writer, Calc und die anderen. Verknüpfungen gehen auch.
 
 Die exe ist nicht signiert, deshalb warnt Windows beim ersten Start womöglich. Die Prüfsummen stehen bei jedem Release.
 
@@ -58,7 +58,14 @@ Von jeder Vorgabe aus lässt sich Einzelnes ändern. Das Fenster erklärt zu jed
 **Math** lässt keine Vorgabe weg. Ohne Math verlieren Dokumente mit Formeln diese beim Speichern, auch Word-Dateien.
 
 Liboject merkt sich, was fehlen soll, nicht was bleibt. Was eine neue Version von LibreOffice mitbringt, ist also dabei. Wer den
-Umfang später ändert, bekommt am Knopf `Neu einrichten`. Das lädt das Paket noch einmal.
+Umfang später ändert, bekommt am Knopf `Neu einrichten`. Das lädt das Paket noch einmal, außer es wurde behalten.
+
+Zwei Haken gehören zu keiner Vorgabe und sind ab Werk aus:
+
+- **Installationsdatei behalten:** Solange die Version gleich bleibt, braucht eine andere Auswahl dann keinen Download. Kommt eine
+  neue Version, wird die alte Datei ersetzt.
+- **Offline-Hilfe:** legt die Hilfe in deiner Sprache auf die Platte. Sonst öffnet F1 sie im Netz. Ein kleiner Download, auch
+  nachträglich.
 
 Unter "Voreinstellungen" lassen sich Tipp des Tages, Willkommensfenster, Spendenhinweise und anderes abschalten, dazu Farben und
 Zoom wählen. Ein Haken heißt auch hier: ist an. Das sind nur Vorgaben: Was du in LibreOffice selbst einstellst, geht vor.
@@ -78,7 +85,7 @@ Zurück auf eine ältere Version geht auch. Liboject fragt vorher und kopiert da
 Nach der ersten Installation einmal angeboten, später im Menü. Alles ist freiwillig, gilt nur für dein Benutzerkonto und lässt
 sich wieder entfernen:
 
-- Verknüpfungen für Writer, Calc, Impress und Draw auf dem Desktop und im Startmenü
+- Verknüpfungen für alle installierten Programme auf dem Desktop und im Startmenü
 - LibreOffice als Möglichkeit für Office-Dokumente. Womit ein Doppelklick öffnet, legst du weiterhin selbst in Windows fest.
 - Anheften an die Taskleiste, Windows fragt bei jedem Programm nach
 
@@ -96,6 +103,7 @@ Liboject\
 ├── Liboject.exe
 ├── Liboject.json    Auswahl, Aussehen, Fensterplatz
 ├── App\             LibreOffice, wird bei jedem Update als Ganzes ersetzt
+├── Paket\           nur mit "Installationsdatei behalten"
 └── Profile\         dein LibreOffice-Profil, nur dieser Ordner gehört in die Sicherung
 ```
 

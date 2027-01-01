@@ -194,4 +194,4 @@ teil:registerkarten 14842494
 teil:schriften 53458108
 teil:symbole 67846776
 teil:vorlagen 8349823
-teil:zubehoer 19690552
+teil:zubehoer 19692033

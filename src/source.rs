@@ -93,10 +93,9 @@ fn missing(e: &PortableError) -> bool {
     net::http_status(e) == Some(404)
 }
 
-/// `None`, wenn es das Paket dort nicht gibt: ein neuer Ordner steht manchmal vor seinen Dateien da.
-fn package(folder: &str, version: &str, preview: bool) -> Result<Option<Release>> {
-    let file = format!("LibreOffice_{version}_Win_x86-64.msi");
-    let url = format!("{folder}{file}");
+/// Größe und Prüfsumme einer Datei, `None`, wenn es sie nicht gibt.
+fn remote(url: String) -> Result<Option<RemoteFile>> {
+    let file = url.rsplit('/').next().unwrap_or_default().to_string();
     let req = Request { user_agent: net::USER_AGENT, headers: &[], timeout_ms: net::QUERY_TIMEOUT_MS };
     let size = match net::head(&url, &req) {
         Err(e) if missing(&e) => return Ok(None),
@@ -106,7 +105,28 @@ fn package(folder: &str, version: &str, preview: bool) -> Result<Option<Release>
         Err(e) if missing(&e) => return Ok(None),
         other => other.map_err(unreachable)?,
     };
-    Ok(Some(Release { version: version.into(), preview, file: RemoteFile { sha256: parse_sum(&sum, &file)?, url, size } }))
+    Ok(Some(RemoteFile { sha256: parse_sum(&sum, &file)?, url, size }))
+}
+
+/// `None`, wenn es das Paket dort nicht gibt: ein neuer Ordner steht manchmal vor seinen Dateien da.
+fn package(folder: &str, version: &str, preview: bool) -> Result<Option<Release>> {
+    let file = remote(format!("{folder}LibreOffice_{version}_Win_x86-64.msi"))?;
+    Ok(file.map(|file| Release { version: version.into(), preview, file }))
+}
+
+/// Das Hilfepaket einer Sprache. Gibt es keines, kommt das englische, das nimmt LibreOffice dann auch.
+pub fn help_pack(release: &Release, language: &str) -> Result<RemoteFile> {
+    let base = release.file.url.strip_suffix(".msi").unwrap_or(&release.file.url);
+    for l in [language, crate::language::ENGLISH] {
+        if let Some(file) = remote(format!("{base}_helppack_{l}.msi"))? {
+            return Ok(file);
+        }
+    }
+    Err(PortableError(tf(
+        "Für LibreOffice {} gibt es keine Offline-Hilfe.\n\nBitte unter \"Umfang\" den Haken dafür wegnehmen.",
+        "There is no offline help for LibreOffice {}.\n\nPlease untick it under \"Scope\".",
+        &[&release.version],
+    )))
 }
 
 fn release(base: &str, version: &str) -> Result<Option<Release>> {
@@ -174,6 +194,7 @@ pub fn fetch(base: &str, track: &Track) -> Result<(Found, Vec<String>)> {
 
 #[cfg(test)]
 mod tests {
+    use crate::testutil::site;
     use super::*;
 
     #[test]
@@ -216,27 +237,6 @@ mod tests {
         }
     }
 
-    /// Kleiner Server: Pfad zu Inhalt, alles andere 404.
-    fn site(pages: &'static [(&'static str, &'static str)]) -> String {
-        use std::io::{Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}/", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
-            for s in listener.incoming() {
-                let (mut s, mut b) = (s.unwrap(), [0u8; 4096]);
-                let n = s.read(&mut b).unwrap_or(0);
-                let head = String::from_utf8_lossy(&b[..n]).to_string();
-                let path = head.split(' ').nth(1).unwrap_or("").to_string();
-                let hit = pages.iter().find(|(p, _)| *p == path);
-                let (status, body) = hit.map_or(("404 Not Found", ""), |(_, b)| ("200 OK", b));
-                let body = if head.starts_with("HEAD") { "" } else { body };
-                let len = hit.map_or(0, |(_, b)| b.len());
-                let _ = write!(s, "HTTP/1.1 {status}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}");
-            }
-        });
-        base
-    }
-
     const INDEX: &str = r#"<a href="26.2.7/"><a href="26.8.3/"><a href="26.8.4/">"#;
     const SUM: &str = "ee44cbdb322e78eb730ccc4f6a3363443f71918b8ac7970dd3297a44da4588db  LibreOffice_26.8.3_Win_x86-64.msi";
 
@@ -254,6 +254,24 @@ mod tests {
         assert_eq!((branch.as_str(), newest.version.as_str()), ("25.8", "26.8.3"));
         // Den Zweig gibt es, sein Paket nicht
         assert!(fetch(&base, &Track::Branch("26.2".into())).unwrap_err().0.contains("26.2"));
+    }
+
+    #[test]
+    fn help_pack_falls_back_to_english() {
+        const DE: &str = "ee44cbdb322e78eb730ccc4f6a3363443f71918b8ac7970dd3297a44da4588db  LibreOffice_26.8.4_Win_x86-64_helppack_de.msi";
+        const EN: &str = "1ca546a2f62a08ed09468b5adc679711f741513f67689c006de0ddfe606e75da  LibreOffice_26.8.4_Win_x86-64_helppack_en-US.msi";
+        let base = site(&[
+            ("/LibreOffice_26.8.4_Win_x86-64_helppack_de.msi", "123"),
+            ("/LibreOffice_26.8.4_Win_x86-64_helppack_de.msi.sha256", DE),
+            ("/LibreOffice_26.8.4_Win_x86-64_helppack_en-US.msi", "1234"),
+            ("/LibreOffice_26.8.4_Win_x86-64_helppack_en-US.msi.sha256", EN),
+        ]);
+        let release = |base: &str| Release { version: "26.8.4".into(), preview: false, file: RemoteFile { url: format!("{base}LibreOffice_26.8.4_Win_x86-64.msi"), size: 1, sha256: String::new() } };
+        let de = help_pack(&release(&base), "de").unwrap();
+        assert_eq!((de.size, &de.sha256[..4], de.url.ends_with("_helppack_de.msi")), (3, "ee44", true));
+        assert!(help_pack(&release(&base), "tlh").unwrap().url.ends_with("_helppack_en-US.msi"));
+        let none = help_pack(&release(&site(&[])), "de").unwrap_err().0;
+        assert!(none.contains("26.8.4") && none.contains("keine Offline-Hilfe"), "{none}");
     }
 
     #[test]

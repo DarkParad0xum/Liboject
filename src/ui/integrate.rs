@@ -22,6 +22,8 @@ pub struct IntegrateDialog {
     root: PathBuf,
     state: integrate::State,
     can_pin: bool,
+    /// Was sich anheften lässt
+    programs: Vec<Program>,
     /// Was zuletzt schiefging
     error: Option<String>,
 }
@@ -30,7 +32,8 @@ impl IntegrateDialog {
     /// Mit `demo` wird nichts von diesem Rechner gelesen.
     pub fn new(root: &Path, demo: bool) -> IntegrateDialog {
         let state = if demo { integrate::State { start_menu: Status::On, ..Default::default() } } else { integrate::state(root) };
-        IntegrateDialog { root: root.into(), state, can_pin: demo || pin::available(), error: None }
+        let programs = Program::ALL.into_iter().filter(|p| demo || p.exe(root).is_file()).collect();
+        IntegrateDialog { root: root.into(), state, can_pin: demo || pin::available(), programs, error: None }
     }
 
     fn done(&mut self, result: crate::Result<()>) {
@@ -50,8 +53,8 @@ impl IntegrateDialog {
         ui.add(egui::Label::new(t("Alles nur für dein Benutzerkonto und ohne Adminrechte. Haken weg heißt wieder entfernt.", "Only for your user account and without admin rights. Untick to remove it again.")).wrap());
         section(ui, t("Verknüpfungen", "Shortcuts"));
         for (place, status, text) in [
-            (Place::Desktop, self.state.desktop, t("Writer, Calc, Impress und Draw auf dem Desktop", "Writer, Calc, Impress and Draw on the desktop")),
-            (Place::StartMenu, self.state.start_menu, t("Writer, Calc, Impress und Draw im Startmenü", "Writer, Calc, Impress and Draw in the start menu")),
+            (Place::Desktop, self.state.desktop, t("Writer, Calc und die anderen auf dem Desktop", "Writer, Calc and the others on the desktop")),
+            (Place::StartMenu, self.state.start_menu, t("Writer, Calc und die anderen im Startmenü", "Writer, Calc and the others in the start menu")),
         ] {
             let mut on = status != Status::Off;
             if ui.checkbox(&mut on, text).changed() {
@@ -72,8 +75,10 @@ impl IntegrateDialog {
         section(ui, t("Taskleiste", "Taskbar"));
         if self.can_pin {
             ui.horizontal(|ui| {
-                for p in Program::MAIN {
-                    if icon_button_w(ui, Art::Add, p.title(), true, 100.0).clicked() {
+                let gap = ui.spacing().item_spacing.x;
+                let w = ((ui.available_width() + gap) / Program::ALL.len() as f32 - gap).floor();
+                for &p in &self.programs {
+                    if icon_button_w(ui, Art::Add, p.title(), true, w).clicked() {
                         self.error = pin::request(p).err().map(|e| e.to_string());
                     }
                 }
@@ -178,7 +183,7 @@ mod tests {
 
     #[test]
     fn unbekannte_programme_oeffnen_kein_fenster() {
-        for name in ["", "quatsch", "base"] {
+        for name in ["", "quatsch"] {
             assert_eq!(run_pin(name, Path::new("gibtsnicht"), Settings::default(), None), 2);
         }
         assert_eq!(run_pin("writer", Path::new("gibtsnicht"), Settings::default(), None), 2, "ohne LibreOffice");

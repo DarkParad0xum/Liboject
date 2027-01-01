@@ -23,12 +23,40 @@ pub struct Wish {
     pub track: Track,
     /// Eigene Downloadquelle
     pub url: Option<String>,
+    /// Installationspakete dieser Version nach dem Download behalten
+    pub keep_package: bool,
+    /// Hilfe auf der Platte statt im Netz
+    pub offline_help: bool,
 }
 
 impl Wish {
     /// Sprache, in der LibreOffice laufen soll.
     pub fn target_language(&self, windows: &str) -> String {
         self.language.clone().unwrap_or_else(|| language::closest(windows, LANGUAGES).unwrap_or(language::ENGLISH).into())
+    }
+
+    /// Sprache der Hilfe, die auf der Platte liegen soll.
+    pub fn help_language(&self, windows: &str) -> Option<String> {
+        self.offline_help.then(|| self.target_language(windows))
+    }
+
+    /// Kommt diese Datei des großen Pakets auf die Platte? Den gemeinsamen Teil der Hilfe braucht jede Sprache.
+    pub fn keeps(&self, path: &str, language: &str) -> bool {
+        self.offline_help && path.starts_with("help/") || self.dropped.keeps(path, language)
+    }
+
+    /// Ungefähre Größe von LibreOffice auf der Platte.
+    pub fn estimate(&self, language: &str) -> u64 {
+        self.dropped.estimate(language) + self.help_size()
+    }
+
+    /// Was die Hilfe zusätzlich belegt.
+    pub fn help_size(&self) -> u64 {
+        match self.offline_help {
+            false => 0,
+            true if self.dropped.parts.contains(&Part::Extras) => crate::help::SIZE + crate::help::SHARED_SIZE,
+            true => crate::help::SIZE,
+        }
     }
 
     /// Dieselbe Auswahl in einer anderen Sprache, `None` heißt wie Windows. "Reduziert" bleibt "Reduziert".
@@ -49,6 +77,8 @@ pub struct Installed {
     pub dropped: Dropped,
     /// Sprache, für die damals ausgepackt wurde
     pub language: String,
+    /// Sprache, für die eine Hilfe auf der Platte liegt
+    pub help: Option<String>,
 }
 
 fn list<'a>(v: Option<&'a Value>, name: &str) -> impl Iterator<Item = &'a str> {
@@ -68,6 +98,9 @@ fn dropped_json(d: &Dropped) -> Value {
 }
 
 const DEFAULTS: &str = "voreinstellungen";
+const DROPPED: &str = "abgewaehlt";
+const KEEP: &str = "paket_behalten";
+const HELP: &str = "offline_hilfe";
 /// Statt eines Zweigs
 const PREVIEW: &str = "vorab";
 
@@ -113,7 +146,7 @@ pub fn load_wish(file: &Path) -> Wish {
     let all = read_object(file);
     let text = |name: &str| all.get(name).and_then(Value::as_str);
     Wish {
-        dropped: read_dropped(all.get("abgewaehlt")),
+        dropped: read_dropped(all.get(DROPPED)),
         defaults: read_defaults(all.get(DEFAULTS)),
         language: text("sprache").filter(|l| LANGUAGES.contains(l)).map(String::from),
         track: match text("zweig") {
@@ -122,14 +155,18 @@ pub fn load_wish(file: &Path) -> Wish {
             _ => Track::Newest,
         },
         url: text("quelle").and_then(|u| source::normal_url(u).ok()),
+        keep_package: all.get(KEEP).and_then(Value::as_bool).unwrap_or_default(),
+        offline_help: all.get(HELP).and_then(Value::as_bool).unwrap_or_default(),
     }
 }
 
 /// Aussehen und Fensterplatz in derselben Datei bleiben stehen.
 pub fn save_wish(file: &Path, w: &Wish) -> Result<()> {
     Ok(update_object(file, |all| {
-        all.insert("abgewaehlt".into(), dropped_json(&w.dropped));
+        all.insert(DROPPED.into(), dropped_json(&w.dropped));
         all.insert(DEFAULTS.into(), defaults_json(&w.defaults));
+        all.insert(KEEP.into(), w.keep_package.into());
+        all.insert(HELP.into(), w.offline_help.into());
         let track = match &w.track {
             Track::Newest => None,
             Track::Preview => Some(PREVIEW.to_string()),
@@ -148,11 +185,11 @@ pub fn installed(app: &Path) -> Option<Installed> {
     }
     let all = read_object(&app.join(STATE));
     let text = |name: &str| all.get(name).and_then(Value::as_str).unwrap_or_default().to_string();
-    Some(Installed { version: text("version"), dropped: read_dropped(all.get("abgewaehlt")), language: text("sprache") })
+    Some(Installed { version: text("version"), dropped: read_dropped(all.get("abgewaehlt")), language: text("sprache"), help: all.get("hilfe").and_then(Value::as_str).map(String::from) })
 }
 
 pub fn write_installed(app: &Path, i: &Installed) -> Result<()> {
-    let all = json!({ "version": i.version, "sprache": i.language, "abgewaehlt": dropped_json(&i.dropped) });
+    let all = json!({ "version": i.version, "sprache": i.language, "abgewaehlt": dropped_json(&i.dropped), "hilfe": i.help });
     Ok(write_file(&app.join(STATE), &to_python_json(&all))?)
 }
 
@@ -200,6 +237,29 @@ mod tests {
     }
 
     #[test]
+    fn remembers_package_and_help() {
+        let file = testdir("haken").join(FILE);
+        std::fs::write(&file, r#"{"fremd": 1}"#).unwrap();
+        assert_eq!((load_wish(&file).keep_package, load_wish(&file).offline_help), (false, false), "ab Werk aus");
+        for (keep_package, offline_help) in [(true, false), (false, true), (true, true), (false, false)] {
+            let w = Wish { keep_package, offline_help, ..Default::default() };
+            save_wish(&file, &w).unwrap();
+            assert_eq!(load_wish(&file), w);
+        }
+        assert_eq!(read_object(&file)["fremd"], 1);
+    }
+
+    #[test]
+    fn help_keeps_its_shared_files() {
+        let reduced = Wish { dropped: Dropped::preset(Preset::Reduced, "de"), ..Default::default() };
+        let with = Wish { offline_help: true, ..reduced.clone() };
+        assert!(!reduced.keeps("help/index.html", "de") && with.keeps("help/index.html", "de"));
+        assert!(!with.keeps("readmes/readme_de.txt", "de"), "das übrige Beiwerk fehlt weiter");
+        assert_eq!((reduced.help_language("de-DE"), with.help_language("de-DE")), (None, Some("de".into())));
+        assert_eq!(Wish { language: Some("fr".into()), ..with }.help_language("de-DE").as_deref(), Some("fr"));
+    }
+
+    #[test]
     fn stand_der_installation() {
         let app = testdir("stand").join("App");
         std::fs::create_dir_all(app.join("program")).unwrap();
@@ -207,7 +267,7 @@ mod tests {
         std::fs::write(app.join("program/soffice.bin"), "x").unwrap();
         let unknown = installed(&app).unwrap();
         assert!(unknown.version.is_empty() && unknown.dropped == Dropped::default(), "von Hand hineinkopiert");
-        let i = Installed { version: "26.8.4".into(), dropped: Dropped::preset(Preset::Reduced, "de"), language: "de".into() };
+        let i = Installed { version: "26.8.4".into(), dropped: Dropped::preset(Preset::Reduced, "de"), language: "de".into(), help: Some("de".into()) };
         write_installed(&app, &i).unwrap();
         assert_eq!(installed(&app), Some(i));
     }

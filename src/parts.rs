@@ -140,8 +140,8 @@ const BY_LANGUAGE: &[(&str, &str)] = &[
 
 /// Hier liegt auch einiges für Sprachen, die keine Oberfläche haben. Das zählt zum Beiwerk.
 const MORE_LANGUAGES: &[&str] = &["share/fingerprint/", "share/numbertext/", "share/autocorr/", "share/autotext/"];
-/// Das braucht jede Sprache.
-const SHARED: &[&str] = &["Roman", "Suzhou", "common"];
+/// In diesem Ordner sucht LibreOffice in jeder Sprache. `Roman.sor` und `Suzhou.sor` gehören nicht dazu: 26.8.4 rechnet ohne sie genauso.
+const SHARED: &[&str] = &["common"];
 
 /// Englisch steckt im Programm und lässt sich nicht abwählen.
 pub const ENGLISH: &str = crate::language::ENGLISH;
@@ -443,7 +443,7 @@ mod tests {
     #[test]
     fn unbekanntes_bleibt() {
         let d = everything();
-        for f in ["program/resource/tlh/LC_MESSAGES/sw.mo", "share/extensions/dict-tlh/tlh.dic", "program/neu.dll", "neu/x.txt", "share/registry/Langpack-tlh.xcd", "share/wordbook/technical.dic", "share/numbertext/Roman.sor", "share/numbertext/Suzhou.sor", "share/fingerprint/fpdb.conf"] {
+        for f in ["program/resource/tlh/LC_MESSAGES/sw.mo", "share/extensions/dict-tlh/tlh.dic", "program/neu.dll", "neu/x.txt", "share/registry/Langpack-tlh.xcd", "share/wordbook/technical.dic", "share/fingerprint/fpdb.conf"] {
             assert!(d.keeps(f, "de"), "{f}");
         }
     }
@@ -465,7 +465,7 @@ mod tests {
         let d = Dropped::preset(Preset::Minimal, "de");
         let left = |folder: &str| files().filter_map(|(_, f)| f.strip_prefix(folder).filter(|_| d.keeps(f, "de"))).collect::<Vec<_>>();
         assert_eq!(left("share/fingerprint/"), ["de.lm", "en.lm", "fpdb.conf"]);
-        assert_eq!(left("share/numbertext/"), ["Roman.sor", "Suzhou.sor", "de.sor", "en.sor"]);
+        assert_eq!(left("share/numbertext/"), ["de.sor", "en.sor"]);
         assert_eq!(left("share/autocorr/"), ["acor_de.dat", "acor_en-AU.dat", "acor_en-US.dat"]);
         assert!(!files().any(|(_, f)| f.starts_with("share/registry/") && f.contains("qtz") && d.keeps(f, "de")), "Testsprache für Übersetzer");
         // Diese Ordner bringt das Paket leer mit. In "common" sucht LibreOffice in jeder Sprache.
@@ -525,7 +525,7 @@ mod tests {
         assert_eq!(ui.into_iter().collect::<Vec<_>>(), LANGUAGES);
         // Ohne Oberfläche, also Beiwerk
         unknown.retain(|c| !files().any(|(_, f)| language_code(f).as_deref() == Some(c) && part(f) == Some(Extras)));
-        assert_eq!(unknown.into_iter().collect::<Vec<_>>(), ["Roman", "Suzhou", "common", "technical"]);
+        assert_eq!(unknown.into_iter().collect::<Vec<_>>(), ["common", "technical"]);
         assert_eq!(files().filter_map(|(_, f)| dictionary(f)).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>(), DICTIONARIES);
         for p in Part::ALL {
             assert!(files().any(|(_, f)| part(f) == Some(p)), "{p:?}");

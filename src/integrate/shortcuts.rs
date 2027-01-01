@@ -91,10 +91,10 @@ fn read_link(file: &Path) -> Option<PathBuf> {
 }
 
 fn state_in(dir: &Path, root: &Path) -> Status {
-    let all = Program::MAIN.map(|p| status(read_link(&link_path(dir, p)).as_deref(), &p.exe(root)));
-    if all.contains(&Status::Moved) {
+    let of = |p: Program| status(read_link(&link_path(dir, p)).as_deref(), &p.exe(root));
+    if Program::ALL.into_iter().any(|p| of(p) == Status::Moved) {
         Status::Moved
-    } else if all.iter().all(|s| *s == Status::On) {
+    } else if Program::MAIN.into_iter().all(|p| of(p) == Status::On) {
         Status::On
     } else {
         // Einzelne legt auch das Anheften an, das ist noch kein gesetzter Haken
@@ -104,11 +104,16 @@ fn state_in(dir: &Path, root: &Path) -> Status {
 
 /// Zieht nur vorhandene Verknüpfungen nach.
 fn repair_in(dir: &Path, root: &Path) -> Result<()> {
-    for p in Program::MAIN {
-        let file = link_path(dir, p);
-        if status(read_link(&file).as_deref(), &p.exe(root)) == Status::Moved {
-            write_link(&file, p, root)?;
-        }
+    Program::ALL.into_iter().filter(|p| status(read_link(&link_path(dir, *p)).as_deref(), &p.exe(root)) == Status::Moved).try_for_each(|p| set_one_in(dir, p, root, true))
+}
+
+/// Ohne das Programm gibt es auch keine Verknüpfung. Die einer anderen Kopie von Liboject bleiben.
+fn set_one_in(dir: &Path, p: Program, root: &Path, on: bool) -> Result<()> {
+    let file = link_path(dir, p);
+    if on && p.exe(root).is_file() {
+        write_link(&file, p, root)?;
+    } else if status(read_link(&file).as_deref(), &p.exe(root)) != Status::Off {
+        std::fs::remove_file(file)?;
     }
     Ok(())
 }
@@ -116,16 +121,23 @@ fn repair_in(dir: &Path, root: &Path) -> Result<()> {
 fn set_in(dir: &Path, root: &Path, on: bool) -> Result<()> {
     if on {
         std::fs::create_dir_all(dir)?;
-        return Program::MAIN.into_iter().try_for_each(|p| write_link(&link_path(dir, p), p, root));
     }
-    for p in Program::MAIN {
+    Program::ALL.into_iter().try_for_each(|p| set_one_in(dir, p, root, on))
+}
+
+fn drop_missing_in(dir: &Path, root: &Path) {
+    for p in Program::ALL.into_iter().filter(|p| !p.exe(root).is_file()) {
         let file = link_path(dir, p);
-        // Verknüpfungen einer anderen Kopie von Liboject bleiben
-        if status(read_link(&file).as_deref(), &p.exe(root)) != Status::Off {
-            std::fs::remove_file(file)?;
+        if status(read_link(&file).as_deref(), &p.exe(root)) == Status::On {
+            let _ = std::fs::remove_file(file);
         }
     }
-    Ok(())
+}
+
+pub fn drop_missing(place: Place, root: &Path) {
+    if let Ok(dir) = folder(place) {
+        drop_missing_in(&dir, root);
+    }
 }
 
 pub fn state(place: Place, root: &Path) -> Status {
@@ -161,7 +173,7 @@ mod tests {
     fn root(base: &Path, name: &str) -> PathBuf {
         let root = base.join(name);
         std::fs::create_dir_all(root.join("App/program")).unwrap();
-        for p in Program::MAIN {
+        for p in Program::ALL {
             std::fs::write(p.exe(&root), "x").unwrap();
         }
         root
@@ -175,7 +187,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("Writer.lnk"), "fremd").unwrap();
         set_in(&dir, &first, true).unwrap();
-        assert_eq!((state_in(&dir, &first), std::fs::read_dir(&dir).unwrap().count()), (Status::On, 5));
+        assert_eq!((state_in(&dir, &first), std::fs::read_dir(&dir).unwrap().count()), (Status::On, 7));
         assert_eq!(read_link(&dir.join("Calc (Liboject).lnk")).unwrap(), Program::Calc.exe(&first));
         // Eine zweite Kopie sieht fremde Verknüpfungen und lässt sie in Ruhe
         let second = root(&base, "zweite");
@@ -191,6 +203,24 @@ mod tests {
         set_in(&dir, &moved, false).unwrap();
         let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(left, ["Writer.lnk"]);
+    }
+
+    /// Nur was installiert ist, und wer schon die vier von früher hat, behält den Haken.
+    #[test]
+    fn only_installed_programs() {
+        let base = testdir("verknuepfung_fehlt");
+        let (dir, root) = (base.join("Desktop"), root(&base, "LibreOffice"));
+        std::fs::remove_file(Program::Base.exe(&root)).unwrap();
+        set_in(&dir, &root, true).unwrap();
+        let there = || Program::ALL.into_iter().filter(|p| link_path(&dir, *p).exists()).count();
+        assert_eq!((there(), link_path(&dir, Program::Base).exists(), state_in(&dir, &root)), (5, false, Status::On));
+        std::fs::remove_file(link_path(&dir, Program::Math)).unwrap();
+        assert_eq!(state_in(&dir, &root), Status::On, "wie bis 1.1.1");
+        // Abgewählt: beim nächsten Einrichten geht die Verknüpfung mit
+        set_in(&dir, &root, true).unwrap();
+        std::fs::remove_file(Program::Math.exe(&root)).unwrap();
+        drop_missing_in(&dir, &root);
+        assert_eq!((there(), link_path(&dir, Program::Math).exists()), (4, false));
     }
 
     #[test]

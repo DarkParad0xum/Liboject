@@ -1,8 +1,8 @@
 # Liboject
 
-> **Liboject is now part of [Portaject](https://github.com/DarkParad0xum/Portaject).** LibreOffice sits there next to the portable
-> browsers and Thunderbird, and new versions only appear there. Moving needs no new download: put `App`, `Profile` and
-> `Liboject.json` into the folder `LibreOffice` of Portaject. Liboject 1.1.1 stays available here and keeps working.
+> **Portable browsers and Thunderbird as well?** That is what [Portaject](https://github.com/DarkParad0xum/Portaject) is for, with
+> LibreOffice included. Liboject continues to be maintained for everyone who only wants LibreOffice. Moving needs no new download:
+> put `App`, `Profile` and `Liboject.json` into the folder `LibreOffice` of Portaject.
 
 [Deutsch](README.de.md)
 
@@ -39,7 +39,7 @@ Every update needs that much again for a short time, because the new version is 
    [Releases](https://github.com/DarkParad0xum/Liboject/releases) page and unpack it, for example to `D:\`.
    It contains the folder `Liboject`. Do not use `C:\Program Files`, write access is missing there.
 2. Start `Liboject.exe`, click `Install`, choose the scope and confirm. The download is about 380 MB.
-3. Start Writer, Calc and the others from the window or through shortcuts.
+3. Start from the window: `LibreOffice` opens the Start Center, Writer, Calc and the others are below. Shortcuts work too.
 
 The executable is not signed, so Windows may show a warning on the first start. The checksums are listed with every release.
 
@@ -60,7 +60,13 @@ You can go on from any preset and change single items. The window explains for e
 **Math** is never left out by a preset. Without it, documents with formulas lose them when saved, including Word files.
 
 Liboject remembers what you left out, not what you kept. Anything a new LibreOffice version adds is therefore included.
-If you change the scope later, the button offers `Set up again`. That downloads the package once more.
+If you change the scope later, the button offers `Set up again`. That downloads the package once more, unless it was kept.
+
+Two options belong to no preset and are off by default:
+
+- **Keep installation file:** As long as the version stays the same, a different selection then needs no download. When a new
+  version arrives, the old file is replaced.
+- **Offline help:** puts the help in your language on disk. Otherwise F1 opens it online. A small download, also possible later.
 
 Under "Default settings" you can turn off the tip of the day, the welcome window, donation notes and others, and choose
 colors and zoom. A tick means on, as everywhere else. These are only defaults: whatever you set in LibreOffice itself takes precedence.
@@ -80,7 +86,7 @@ older LibreOffice may not fully understand the profile of a newer one.
 Offered once after the first installation, later in the menu. Everything is optional, applies only to your user account and can
 be removed again:
 
-- shortcuts for Writer, Calc, Impress and Draw on the desktop and in the start menu
+- shortcuts for all installed programs on the desktop and in the start menu
 - LibreOffice as a choice for office documents. What a double click opens is still decided by you in the Windows settings.
 - pinning to the taskbar, Windows asks for each program
 
@@ -98,6 +104,7 @@ Liboject\
 ├── Liboject.exe
 ├── Liboject.json    your selection, appearance, window position
 ├── App\             LibreOffice, replaced completely with every update
+├── Paket\           only with "Keep installation file"
 └── Profile\         your LibreOffice profile, the only folder worth backing up
 ```
 

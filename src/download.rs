@@ -70,6 +70,20 @@ fn copy(reader: &mut dyn Read, total: u64, dest: &Path, on_progress: Progress) -
     Ok(digest.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Stimmt die Prüfsumme einer Datei, die schon hier liegt?
+pub fn fits(path: &Path, file: &RemoteFile) -> bool {
+    let sum = || -> io::Result<String> {
+        let (mut f, mut digest, mut buf) = (File::open(path)?, Sha256::new(), vec![0u8; CHUNK]);
+        loop {
+            match f.read(&mut buf)? {
+                0 => return Ok(digest.finalize().iter().map(|b| format!("{b:02x}")).collect()),
+                n => digest.update(&buf[..n]),
+            }
+        }
+    };
+    !file.sha256.is_empty() && sum().is_ok_and(|s| s.eq_ignore_ascii_case(&file.sha256))
+}
+
 fn check(sum: &str, file: &RemoteFile, dest: &Path) -> Result<()> {
     if sum.eq_ignore_ascii_case(&file.sha256) {
         return Ok(());
