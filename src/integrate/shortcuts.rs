@@ -5,11 +5,12 @@ use crate::error::{PortableError, Result};
 use crate::programs::Program;
 use std::path::{Path, PathBuf};
 use windows::core::{Interface, HSTRING};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, STGM_READ};
 use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
-use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT};
+use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT, SLR_NOSEARCH, SLR_NOTRACK, SLR_NOUPDATE, SLR_NO_UI};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Place {
@@ -51,18 +52,33 @@ fn start_com() {
     }
 }
 
-fn write_link(file: &Path, p: Program, root: &Path) -> Result<()> {
-    let exe = p.exe(root);
+/// Was in einer Verknüpfung steht. Das Symbol kommt aus der exe.
+pub(super) struct Link<'a> {
+    pub exe: &'a Path,
+    pub work_dir: Option<&'a Path>,
+    pub app_id: Option<String>,
+}
+
+fn write_program(file: &Path, p: Program, root: &Path) -> Result<()> {
+    write_link(file, &Link { exe: &p.exe(root), work_dir: Some(root), app_id: Some(p.app_id()) })
+}
+
+pub(super) fn write_link(file: &Path, to: &Link) -> Result<()> {
     let write = || -> windows::core::Result<()> {
         // SAFETY: COM läuft in diesem Faden, alle Texte leben über die Aufrufe hinaus.
         unsafe {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-            link.SetPath(&HSTRING::from(exe.as_os_str()))?;
-            link.SetWorkingDirectory(&HSTRING::from(root.as_os_str()))?;
+            link.SetPath(&HSTRING::from(to.exe.as_os_str()))?;
+            link.SetRelativePath(&HSTRING::from(file.as_os_str()), 0)?;
+            if let Some(dir) = to.work_dir {
+                link.SetWorkingDirectory(&HSTRING::from(dir.as_os_str()))?;
+            }
             // Mit der Kennung hängt das Fenster später am selben Symbol
-            let store: IPropertyStore = link.cast()?;
-            store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(p.app_id().as_str()))?;
-            store.Commit()?;
+            if let Some(id) = &to.app_id {
+                let store: IPropertyStore = link.cast()?;
+                store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(id.as_str()))?;
+                store.Commit()?;
+            }
             link.cast::<IPersistFile>()?.Save(&HSTRING::from(file.as_os_str()), true)
         }
     };
@@ -71,7 +87,17 @@ fn write_link(file: &Path, p: Program, root: &Path) -> Result<()> {
 }
 
 /// Ziel einer vorhandenen Verknüpfung.
-fn read_link(file: &Path) -> Option<PathBuf> {
+pub(super) fn read_link(file: &Path) -> Option<PathBuf> {
+    target_of(file, false)
+}
+
+/// Wohin ein Doppelklick führt, auch wenn das Ziel umgezogen ist.
+#[cfg(test)]
+pub(super) fn resolve(file: &Path) -> Option<PathBuf> {
+    target_of(file, true)
+}
+
+fn target_of(file: &Path, search: bool) -> Option<PathBuf> {
     if !file.is_file() {
         return None;
     }
@@ -81,6 +107,9 @@ fn read_link(file: &Path) -> Option<PathBuf> {
         unsafe {
             let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
             link.cast::<IPersistFile>()?.Load(&HSTRING::from(file.as_os_str()), STGM_READ)?;
+            if search {
+                link.Resolve(HWND::default(), (SLR_NO_UI.0 | SLR_NOSEARCH.0 | SLR_NOTRACK.0 | SLR_NOUPDATE.0) as u32)?;
+            }
             let mut buf = [0u16; 1024];
             link.GetPath(&mut buf, std::ptr::null_mut(), 0)?;
             let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
@@ -111,7 +140,7 @@ fn repair_in(dir: &Path, root: &Path) -> Result<()> {
 fn set_one_in(dir: &Path, p: Program, root: &Path, on: bool) -> Result<()> {
     let file = link_path(dir, p);
     if on && p.exe(root).is_file() {
-        write_link(&file, p, root)?;
+        write_program(&file, p, root)?;
     } else if status(read_link(&file).as_deref(), &p.exe(root)) != Status::Off {
         std::fs::remove_file(file)?;
     }
@@ -162,7 +191,7 @@ pub fn repair(place: Place, root: &Path) -> Result<()> {
 pub fn ensure_in_start_menu(p: Program, root: &Path) -> Result<()> {
     let dir = folder(Place::StartMenu)?;
     std::fs::create_dir_all(&dir)?;
-    write_link(&link_path(&dir, p), p, root)
+    write_program(&link_path(&dir, p), p, root)
 }
 
 #[cfg(test)]
@@ -229,7 +258,7 @@ mod tests {
         let (dir, old) = (base.join("Start"), root(&base, "alt"));
         std::fs::create_dir_all(&dir).unwrap();
         // So bleibt es nach dem Anheften von Writer zurück
-        write_link(&link_path(&dir, Program::Writer), Program::Writer, &old).unwrap();
+        write_program(&link_path(&dir, Program::Writer), Program::Writer, &old).unwrap();
         assert_eq!(state_in(&dir, &old), Status::Off);
         let new = base.join("neu");
         std::fs::rename(&old, &new).unwrap();
@@ -244,7 +273,7 @@ mod tests {
         let base = testdir("verknuepfung_kennung");
         let root = root(&base, "x");
         let file = base.join("w.lnk");
-        write_link(&file, Program::Writer, &root).unwrap();
+        write_program(&file, Program::Writer, &root).unwrap();
         let bytes: Vec<u16> = std::fs::read(&file).unwrap().windows(2).map(|w| u16::from_le_bytes([w[0], w[1]])).collect();
         let id: Vec<u16> = "TheDocumentFoundation.LibreOffice.Writer".encode_utf16().collect();
         assert!(bytes.iter().step_by(1).enumerate().any(|(i, _)| id.iter().enumerate().all(|(k, c)| bytes.get(i + 2 * k) == Some(c))));

@@ -39,7 +39,8 @@ Update braucht kurz noch einmal so viel, weil die neue Fassung neben der alten e
    [Releases](https://github.com/DarkParad0xum/Liboject/releases) laden und entpacken, etwa nach `D:\`. Darin liegt
    der Ordner `Liboject`. Nicht nach `C:\Program Files`, dort fehlt das Schreibrecht.
 2. `Liboject.exe` starten, auf `Installieren` klicken, Umfang wählen und bestätigen. Der Download hat rund 380 MB.
-3. Im Fenster starten: `LibreOffice` öffnet das Startcenter, darunter stehen Writer, Calc und die anderen. Verknüpfungen gehen auch.
+3. Im Fenster starten: `LibreOffice` öffnet das Startcenter, darunter stehen Writer, Calc und die anderen. Oder über die
+   Verknüpfungen, die nach der Installation im Ordner `Liboject` liegen.
 
 Die exe ist nicht signiert, deshalb warnt Windows beim ersten Start womöglich. Die Prüfsummen stehen bei jedem Release.
 
@@ -86,10 +87,11 @@ Nach der ersten Installation einmal angeboten, später im Menü. Alles ist freiw
 sich wieder entfernen:
 
 - Verknüpfungen für alle installierten Programme auf dem Desktop und im Startmenü
+- dieselben im Ordner von Liboject. Die legt schon die erste Installation an, ohne Haken verschwinden sie wieder.
 - LibreOffice als Möglichkeit für Office-Dokumente. Womit ein Doppelklick öffnet, legst du weiterhin selbst in Windows fest.
 - Anheften an die Taskleiste, Windows fragt bei jedem Programm nach
 
-Nach dem Verschieben des Ordners bietet Liboject an, Verknüpfungen und Dateitypen nachzuziehen.
+Nach dem Verschieben des Ordners bietet Liboject an, Verknüpfungen und Dateitypen nachzuziehen. Die im Ordner selbst wandern mit.
 
 **Liboject entfernen:** erst unter "In Windows einbinden" alle Haken wegnehmen, dann den Ordner löschen.
 
@@ -101,6 +103,7 @@ Verknüpfungen und Dateitypen gibt es nur einmal, sie gehören der Kopie, in der
 ```
 Liboject\
 ├── Liboject.exe
+├── LibreOffice.lnk, LibreOffice Writer.lnk und die anderen Verknüpfungen
 ├── Liboject.json    Auswahl, Aussehen, Fensterplatz
 ├── App\             LibreOffice, wird bei jedem Update als Ganzes ersetzt
 ├── Paket\           nur mit "Installationsdatei behalten"

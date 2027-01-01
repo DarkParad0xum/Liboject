@@ -39,7 +39,8 @@ Every update needs that much again for a short time, because the new version is 
    [Releases](https://github.com/DarkParad0xum/Liboject/releases) page and unpack it, for example to `D:\`.
    It contains the folder `Liboject`. Do not use `C:\Program Files`, write access is missing there.
 2. Start `Liboject.exe`, click `Install`, choose the scope and confirm. The download is about 380 MB.
-3. Start from the window: `LibreOffice` opens the Start Center, Writer, Calc and the others are below. Shortcuts work too.
+3. Start from the window: `LibreOffice` opens the Start Center, Writer, Calc and the others are below. Or use the
+   shortcuts that are in the folder `Liboject` after the installation.
 
 The executable is not signed, so Windows may show a warning on the first start. The checksums are listed with every release.
 
@@ -87,10 +88,11 @@ Offered once after the first installation, later in the menu. Everything is opti
 be removed again:
 
 - shortcuts for all installed programs on the desktop and in the start menu
+- the same in the folder of Liboject. The first installation already creates them, untick to remove them.
 - LibreOffice as a choice for office documents. What a double click opens is still decided by you in the Windows settings.
 - pinning to the taskbar, Windows asks for each program
 
-If you move the folder, Liboject offers to update the shortcuts and file types.
+If you move the folder, Liboject offers to update the shortcuts and file types. Those in the folder itself move along.
 
 **Removing Liboject:** first untick everything under "Integrate into Windows", then delete the folder.
 
@@ -102,6 +104,7 @@ and file types exist only once, the copy where you ticked them last gets them.
 ```
 Liboject\
 ├── Liboject.exe
+├── LibreOffice.lnk, LibreOffice Writer.lnk and the other shortcuts
 ├── Liboject.json    your selection, appearance, window position
 ├── App\             LibreOffice, replaced completely with every update
 ├── Paket\           only with "Keep installation file"
