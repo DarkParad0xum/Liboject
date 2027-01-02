@@ -44,7 +44,13 @@ Update braucht kurz noch einmal so viel, weil die neue Fassung neben der alten e
 
 Die exe ist nicht signiert, deshalb warnt Windows beim ersten Start womöglich. Die Prüfsummen stehen bei jedem Release.
 
-**Liboject selbst aktualisieren:** `Liboject.exe` durch die aus dem neuen Paket ersetzen. Alles andere bleibt.
+**Liboject selbst aktualisieren:** Gibt es eine neue Version, steht sie beim Start oben im Fenster. `Liboject aktualisieren` lädt das Paket von
+GitHub, prüft dessen Echtheit mit einer eigenen Signatur, ersetzt `Liboject.exe` und startet neu. LibreOffice, Profil und Auswahl bleiben
+unberührt. Klappt etwas nicht, bleibt die alte Version. Im Menü lässt sich jederzeit suchen und die Suche beim Start abschalten.
+
+![Hinweis auf ein neues Liboject](docs/screenshots/de/neue-version.png)
+
+**Von Hand** geht es weiterhin, bis Version 1.2.1 nur so: `Liboject.exe` durch die aus dem neuen Paket ersetzen. Alles andere bleibt.
 
 ## Umfang
 

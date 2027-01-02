@@ -8,6 +8,7 @@ use crate::install::{self, app_dir, is_step_back, Step};
 use crate::{help, packages};
 use crate::parts::Part;
 use crate::programs::{start_center, Program};
+use crate::selfupdate::{self, Info};
 use crate::source::{self, Found, Release, Track};
 use crate::version::{compare_versions, Verdict};
 use frameject::i18n::{t, tf};
@@ -66,6 +67,10 @@ pub enum Event {
     Step(Step),
     Installed(crate::Result<()>),
     DefaultsChanged(crate::Result<()>),
+    /// Neuere Ausgabe von Liboject selbst und ob sie sich hier austauschen lässt. `bool`: jemand hat danach gefragt.
+    OwnUpdate(bool, crate::Result<Option<(Info, bool)>>),
+    OwnProgress(u64, u64),
+    OwnDone(crate::Result<()>),
 }
 
 /// Briefkasten für Arbeitsthreads, weckt nach jedem Ereignis die Oberfläche.
@@ -117,6 +122,14 @@ pub struct Model {
     /// Auswahl vor der laufenden Umstellung, falls sie scheitert
     before: Option<Wish>,
     run: u32,
+    /// Neuere Ausgabe von Liboject. `false`: hier fehlen die Schreibrechte.
+    pub own_update: Option<(Info, bool)>,
+    /// Die Suche danach läuft
+    pub own_check: bool,
+    /// Antwort für ein Fenster, das weder Fehler noch Warnung ist
+    pub told: Option<String>,
+    /// Ausgetauscht, jetzt muss das Fenster neu starten
+    pub restart: bool,
     sink: Sink,
     rx: Receiver<Event>,
 }
@@ -149,6 +162,10 @@ impl Model {
             first_time: false,
             before: None,
             run: 0,
+            own_update: None,
+            own_check: false,
+            told: None,
+            restart: false,
             sink: Sink { tx, wake: Arc::new(wake) },
             rx,
         }
@@ -234,6 +251,26 @@ impl Model {
             let act = if only_help { help::add } else { install::install };
             sink.post(Event::Installed(act(&root, &release, &wish, &windows, &mut report)));
         });
+    }
+
+    /// Sucht nach einer neuen Ausgabe von Liboject. `asked`: auf Wunsch, dann gibt es immer eine Antwort.
+    pub fn check_own(&mut self, asked: bool) {
+        if self.own_check || self.busy {
+            return;
+        }
+        self.own_check = true;
+        let (root, sink) = (self.root.clone(), self.sink.clone());
+        std::thread::spawn(move || sink.post(Event::OwnUpdate(asked, selfupdate::check().map(|found| found.map(|info| (info, selfupdate::writable(&root)))))));
+    }
+
+    /// Tauscht Liboject aus, `exe` ist das laufende Programm.
+    pub fn update_own(&mut self, exe: PathBuf) {
+        let Some((info, _)) = self.own_update.clone().filter(|(_, writable)| *writable && !self.busy) else { return };
+        self.busy = true;
+        self.progress = Some(0.0);
+        self.status = tf("Liboject {} wird geladen ...", "Downloading Liboject {} ...", &[&info.version]);
+        let sink = self.sink.clone();
+        std::thread::spawn(move || sink.post(Event::OwnDone(selfupdate::install(&exe, &info, &mut |done, total| sink.post(Event::OwnProgress(done, total))))));
     }
 
     fn save(&mut self) {
@@ -325,6 +362,25 @@ impl Model {
                 self.finish(result);
                 self.first_time = !before && self.installed.is_some();
             }
+            Event::OwnUpdate(asked, result) => {
+                self.own_check = false;
+                match result {
+                    Ok(found) => {
+                        if asked && found.is_none() {
+                            self.told = Some(tf("Liboject {} ist aktuell.", "Liboject {} is up to date.", &[env!("CARGO_PKG_VERSION")]));
+                        }
+                        self.own_update = found;
+                    }
+                    // Beim Start stört es niemanden, die Suche nach LibreOffice meldet ein fehlendes Netz selbst
+                    Err(_) if !asked => {}
+                    Err(e) => self.notices.push_back(Notice { error: true, text: tf("Nach einer neuen Version von Liboject konnte nicht gesucht werden:\n\n{}", "Could not check for a new version of Liboject:\n\n{}", &[&e.0]) }),
+                }
+            }
+            Event::OwnProgress(done, total) => self.show_amount(done, total),
+            Event::OwnDone(result) => {
+                self.restart = result.is_ok();
+                self.finish(result);
+            }
             Event::DefaultsChanged(result) => {
                 let before = self.before.take().filter(|_| result.is_err());
                 self.finish(result);
@@ -358,9 +414,13 @@ impl Model {
         self.detail.clear();
         self.status = step.text().into();
         if let Some((done, total)) = step.amount() {
-            self.progress = Some(done as f32 / total as f32);
-            self.detail = format!("{} / {}", megabytes(done), megabytes(total));
+            self.show_amount(done, total);
         }
+    }
+
+    fn show_amount(&mut self, done: u64, total: u64) {
+        self.progress = Some(done as f32 / total.max(1) as f32);
+        self.detail = format!("{} / {}", megabytes(done), megabytes(total));
     }
 
     /// Statuszeile nach Prüfung, Auswahl und Installation, auch nach einem Wechsel der Sprache.
@@ -395,6 +455,9 @@ impl Model {
 
     /// Beispieldaten nach Namen (`--stand`), ohne Netz und ohne Platte.
     pub fn demo(&mut self, name: &str) {
+        if name == "neu" || name == "neu-gesperrt" {
+            self.own_update = Some((Info { version: "2.0.1".into(), size: 0, sha256: String::new(), signature: String::new() }, name == "neu"));
+        }
         let version = |v: &str| Installed { version: v.into(), dropped: self.wish.dropped.clone(), language: "de".into(), help: None };
         self.installed = match name {
             "leer" | "laden" => None,
@@ -635,6 +698,41 @@ mod tests {
         other.defaults.no_tips = true;
         m.set_wish(other);
         assert!(m.busy);
+    }
+
+    /// Beim Start schweigt die Suche, auf Wunsch antwortet sie immer.
+    #[test]
+    fn own_update_speaks_only_when_asked() {
+        let mut m = model("model_own");
+        let info = Info { version: "99.0.1".into(), size: 1, sha256: String::new(), signature: String::new() };
+        let offline = || Err(PortableError("kein Netz".into()));
+        m.handle(Event::OwnUpdate(false, Ok(None)));
+        m.handle(Event::OwnUpdate(false, offline()));
+        assert!(m.notices.is_empty() && m.told.is_none() && m.own_update.is_none());
+        m.handle(Event::OwnUpdate(true, Ok(None)));
+        m.handle(Event::OwnUpdate(true, offline()));
+        assert!(m.told.take().unwrap().contains("ist aktuell"));
+        assert!(m.notices.pop_front().unwrap().text.contains("kein Netz") && m.notices.is_empty());
+        m.handle(Event::OwnUpdate(false, Ok(Some((info.clone(), true)))));
+        m.handle(Event::OwnUpdate(false, offline()));
+        assert_eq!(m.own_update, Some((info, true)), "ein Fehler danach ändert nichts daran");
+    }
+
+    #[test]
+    fn own_update_ends_like_an_installation() {
+        let mut m = model("model_own_done");
+        m.busy = true;
+        m.handle(Event::OwnProgress(1_000_000, 4_000_000));
+        assert_eq!((m.progress, m.detail.as_str()), (Some(0.25), "1 MB / 4 MB"));
+        m.handle(Event::OwnDone(Err(PortableError("gesperrt".into()))));
+        assert!(!m.busy && m.progress.is_none() && !m.restart && m.notices.pop_front().unwrap().text == "gesperrt");
+        m.busy = true;
+        m.handle(Event::OwnDone(Ok(())));
+        assert!(!m.busy && m.restart && m.notices.is_empty());
+        // Ohne Schreibrechte passiert nichts
+        m.own_update = Some((Info { version: "99.0.1".into(), size: 1, sha256: String::new(), signature: String::new() }, false));
+        m.update_own("Liboject.exe".into());
+        assert!(!m.busy);
     }
 
     #[test]

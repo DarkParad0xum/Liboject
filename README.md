@@ -44,7 +44,14 @@ Every update needs that much again for a short time, because the new version is 
 
 The executable is not signed, so Windows may show a warning on the first start. The checksums are listed with every release.
 
-**Updating Liboject itself:** replace `Liboject.exe` with the one from the new package. Everything else stays.
+**Updating Liboject itself:** When there is a new version, it is shown at the top of the window after the start. `Update Liboject` downloads the
+package from GitHub, checks with a signature of its own that it is genuine, replaces `Liboject.exe` and restarts. LibreOffice, your
+profile and your selection are not touched. If something goes wrong, the old version stays. The menu lets you check at any time and turn
+off the check at startup.
+
+![Notice of a new Liboject](docs/screenshots/en/new-version.png)
+
+**By hand** still works, and up to version 1.2.1 it is the only way: replace `Liboject.exe` with the one from the new package. Everything else stays.
 
 ## Scope
 

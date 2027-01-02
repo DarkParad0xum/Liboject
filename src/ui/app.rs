@@ -24,10 +24,14 @@ use frameject::titlebar::TitleBar;
 use frameject::ui::{combo, icon_button, icon_button_sized, icon_button_w, paint_mark, Mark};
 use frameject::{dialog, fonts, placement, view};
 use std::path::PathBuf;
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 pub const NAME: &str = "Liboject";
 /// Ende des Vorspanns der Lizenzen, danach kommt die Liste der Pakete
 const LICENSES_START: &str = "their texts follow below:";
+/// Zeile mit einer neuen Ausgabe von Liboject
+const NEWS_H: f32 = 34.0;
 
 /// Was nach einem "Ja" geschieht
 #[derive(Clone, Copy, PartialEq)]
@@ -43,6 +47,8 @@ pub struct App {
     file: PathBuf,
     /// Ordner der exe
     root: PathBuf,
+    /// Das laufende Programm, gemerkt vor einem Austausch: danach nennt Windows den neuen Ort der alten exe
+    program: PathBuf,
     title_bar: TitleBar,
     hwnd: isize,
     about: About,
@@ -80,6 +86,13 @@ fn busy_text() -> &'static str {
     )
 }
 
+/// Öffnet eine Seite im Standardbrowser.
+fn open_page(url: &str) {
+    let url = crate::sys::wide(url);
+    // SAFETY: Text endet mit null, alles andere ist nicht nötig.
+    unsafe { ShellExecuteW(std::ptr::null_mut(), std::ptr::null(), url.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+}
+
 /// Zeichen und Farbe zum Stand, dazu der Text für Maus und Vorlesen.
 fn mark(model: &Model, pal: &Palette) -> (Mark, egui::Color32, &'static str) {
     match model.action() {
@@ -97,7 +110,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     pub fn new(hwnd: isize, icon: egui::IconData, model: Model, settings: Settings, file: PathBuf, root: PathBuf, shot: Option<Shot>) -> App {
         let languages = language::named(LANGUAGES.iter().map(|l| l.to_string()).collect());
-        App { model, parts: None, integrate: None, source: None, languages, settings, file, root, title_bar: TitleBar::new(hwnd, icon.clone()), hwnd, about: About::new(icon), show_about: false, open_menu: false, message: None, tiles: Tiles::default(), shot }
+        App { model, parts: None, integrate: None, source: None, languages, settings, file, program: std::env::current_exe().unwrap_or_else(|_| root.join("Liboject.exe")), root, title_bar: TitleBar::new(hwnd, icon.clone()), hwnd, about: About::new(icon), show_about: false, open_menu: false, message: None, tiles: Tiles::default(), shot }
     }
 
     /// Einen Dialog nach Namen öffnen (`--dialog`, für Fotos).
@@ -168,6 +181,18 @@ impl App {
         }
     }
 
+    /// Nach dem Austausch: erst Platz und Einstellungen, der neue Lauf liest sie gleich.
+    fn restart(&mut self, ctx: &egui::Context) {
+        if let Some((p, _)) = placement::read(self.hwnd) {
+            self.settings.place = Some(p);
+        }
+        self.save();
+        match std::process::Command::new(&self.program).current_dir(&self.root).spawn() {
+            Ok(_) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Err(e) => self.say(tf("Liboject ist aktualisiert, ließ sich aber nicht neu starten:\n\n{}", "Liboject has been updated but could not be restarted:\n\n{}", &[&e.to_string()])),
+        }
+    }
+
     fn modal_open(&self) -> bool {
         self.show_about || self.message.is_some() || self.parts.is_some() || self.integrate.is_some() || self.source.is_some() || !self.model.notices.is_empty()
     }
@@ -194,6 +219,12 @@ impl App {
             self.source = Some(SourceDialog::new(self.model.wish.url.as_deref()));
         }
         ui.separator();
+        if Item::new(Some(Art::Refresh), t("Nach neuem Liboject suchen", "Check for a new Liboject")).enabled(!self.model.busy && !self.model.own_check).show(ui) {
+            self.model.check_own(true);
+        }
+        if Item::new(self.settings.updates.then_some(Art::Check), t("Beim Start nach neuem Liboject suchen", "Check for a new Liboject at startup")).stay().show(ui) {
+            self.settings.updates = !self.settings.updates;
+        }
         if item(ui, Art::Info, t("Über Liboject", "About Liboject")) {
             self.show_about = true;
         }
@@ -207,6 +238,33 @@ impl App {
     }
 
     // -- Inhalt
+
+    /// Hinweis auf eine neue Ausgabe von Liboject, ganz oben.
+    fn news(&mut self, ui: &mut Ui) {
+        let Some((info, writable)) = self.model.own_update.clone() else { return };
+        let pal = theme::current(ui.ctx());
+        let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), NEWS_H), Sense::hover());
+        ui.painter().rect(area, 0.0, pal.select_weak, Stroke::new(1.0, pal.accent), egui::StrokeKind::Inside);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area.shrink2(vec2(8.0, 4.0))).layout(Layout::right_to_left(Align::Center)), |ui| {
+            if writable {
+                if icon_button(ui, Art::Download, t("Liboject aktualisieren", "Update Liboject"), !self.model.busy).clicked() {
+                    self.model.update_own(self.program.clone());
+                }
+                if icon_button(ui, Art::Globe, t("Was ist neu", "What's new"), true).clicked() {
+                    open_page(&info.page());
+                }
+            } else {
+                let page = icon_button(ui, Art::Globe, t("Downloadseite", "Download page"), true);
+                if page.on_hover_text(t("In diesem Ordner fehlen die Schreibrechte. Neues Paket laden und von Hand ersetzen.", "This folder is read-only. Download the new package and replace it by hand.")).clicked() {
+                    open_page(&info.page());
+                }
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(tf("Liboject {} ist da", "Liboject {} is available", &[&info.version])).strong()).truncate().selectable(false));
+            });
+        });
+        ui.add_space(4.0);
+    }
 
     fn version(&mut self, ui: &mut Ui) {
         let pal = theme::current(ui.ctx());
@@ -348,6 +406,7 @@ impl App {
     }
 
     fn content(&mut self, ui: &mut Ui) {
+        self.news(ui);
         self.version(ui);
         ui.add_space(4.0);
         self.choices(ui);
@@ -419,6 +478,9 @@ impl App {
             self.source = open.then_some(d);
         }
         if self.message.is_none() {
+            self.message = self.model.told.take().map(|text| (Message::info(NAME, text), Then::Nothing));
+        }
+        if self.message.is_none() {
             if let Some(n) = self.model.notices.pop_front() {
                 let m = Message::error(NAME, n.text);
                 self.message = Some((if n.error { m } else { m.icon(Art::Warning) }, Then::Nothing));
@@ -444,6 +506,9 @@ impl frameject::window::WindowApp for App {
     fn logic(&mut self, ctx: &egui::Context) {
         self.settings.look.follow_system(ctx);
         self.model.poll();
+        if std::mem::take(&mut self.model.restart) {
+            self.restart(ctx);
+        }
         if ctx.input(|i| i.viewport().close_requested()) {
             // Nicht mitten in einer Installation, außer Windows meldet sich ab
             if self.model.busy && self.shot.is_none() && !frameject::window::session_ending() {

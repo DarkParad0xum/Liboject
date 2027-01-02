@@ -16,11 +16,13 @@ pub struct Settings {
     pub place: Option<Place>,
     /// Im Menü gewählte Sprache, ohne Auswahl entscheidet Windows
     pub language: Option<Lang>,
+    /// Beim Start nach einer neuen Ausgabe von Liboject suchen
+    pub updates: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { look: Choice::default(), font: frameject::fonts::UI_FONTS[0].into(), size: frameject::view::STANDARD_SIZE, place: None, language: None }
+        Settings { look: Choice::default(), font: frameject::fonts::UI_FONTS[0].into(), size: frameject::view::STANDARD_SIZE, place: None, language: None, updates: true }
     }
 }
 
@@ -46,6 +48,7 @@ impl Settings {
             "theme" => self.look.set_look(value),
             "verlauf" => self.look.gloss = value == "ja",
             "sprache" => self.language = crate::language::from_setting(value),
+            "updates" => self.updates = value != "nein",
             "schrift" => self.font = value.into(),
             "schriftgroesse" => self.size = frameject::view::known_size(value.parse().unwrap_or_default()),
             _ => {}
@@ -53,13 +56,14 @@ impl Settings {
     }
 
     /// `Null`: nichts zu speichern
-    fn view(&self) -> [(&'static str, Value); 6] {
+    fn view(&self) -> [(&'static str, Value); 7] {
         [
             ("modus", Value::from(self.look.mode.setting())),
             ("theme", Value::from(self.look.look_setting())),
             ("verlauf", Value::from(self.look.gloss)),
             ("schrift", Value::from(self.font.as_str())),
             ("schriftgroesse", Value::from(self.size.to_string())),
+            ("updates", Value::from(self.updates)),
             ("sprache", self.language.map_or(Value::Null, |l| lang_setting(l).into())),
         ]
     }
@@ -91,7 +95,7 @@ mod tests {
         let path = testdir("settings").join("Liboject.json");
         assert_eq!(Settings::load(&path), Settings::default(), "ohne Datei");
         std::fs::write(&path, r#"{"auswahl": {"x": 1}, "ansicht": 5}"#).unwrap();
-        let mut s = Settings { place: Place::parse("10:20:600:400:96"), font: "Segoe UI".into(), size: 125, ..Default::default() };
+        let mut s = Settings { place: Place::parse("10:20:600:400:96"), font: "Segoe UI".into(), size: 125, updates: false, ..Default::default() };
         s.look = Choice::new(ThemeMode::Dark, "papier fjord", false);
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);

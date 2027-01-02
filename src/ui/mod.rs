@@ -90,7 +90,11 @@ pub fn run() -> i32 {
             }
             model.demo(&arg("--stand"));
         } else {
+            crate::selfupdate::tidy(&root);
             model.begin();
+            if settings.updates {
+                model.check_own(false);
+            }
         }
         let mut app = app::App::new(hwnd, icon(), model, settings, file, root, shot);
         if demo {

@@ -18,6 +18,10 @@ try {
     $flag = "build.rustflags=['--remap-path-prefix=$env:USERPROFILE=~']"
     & $cargo --config $flag build --release 2>&1 | ForEach-Object { "$_" } | Out-Host
     $code = $LASTEXITCODE
+    if ($code -eq 0) {
+        & $cargo --config $flag build --release --example signieren 2>&1 | ForEach-Object { "$_" } | Out-Host
+        $code = $LASTEXITCODE
+    }
     $ErrorActionPreference = 'Stop'
     if ($code -ne 0) { throw "cargo build ist mit Code $code fehlgeschlagen" }
 } finally { Pop-Location }
@@ -39,5 +43,13 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($folder, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
 $lines = foreach ($f in (Join-Path $folder 'Liboject.exe'), $zip) { "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower()) *$(Split-Path $f -Leaf)" }
 [IO.File]::WriteAllText((Join-Path $outDir 'SHA256SUMS.txt'), ($lines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+# 4. update.json für das Update aus dem Programm heraus, signiert. Der Schlüssel liegt nur beim Herausgeber. Fehlt er, aus der
+#    Sicherung holen und nie einen neuen anlegen: verteilte Fassungen nähmen sonst kein Update mehr an.
+$key = if ($env:LIBOJECT_SIGN_KEY) { $env:LIBOJECT_SIGN_KEY } else { Join-Path $root 'keys\update-signing.key' }
+if (Test-Path $key) {
+    & (Join-Path $root 'target\release\examples\signieren.exe') $zip $version $key (Join-Path $outDir 'update.json') | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'update.json ließ sich nicht signieren' }
+} else { Write-Warning "Kein Schlüssel ($key): ohne update.json findet niemand diese Version aus dem Programm heraus." }
 "Liboject.exe: {0:N2} MB, {1}: {2:N2} MB" -f ((Get-Item $exe).Length / 1MB), $zipName, ((Get-Item $zip).Length / 1MB)
 "Fertig: $outDir"

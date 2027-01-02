@@ -14,6 +14,7 @@ pub mod package;
 pub mod packages;
 pub mod parts;
 pub mod programs;
+pub mod selfupdate;
 pub mod source;
 pub mod sys;
 #[cfg(test)]
